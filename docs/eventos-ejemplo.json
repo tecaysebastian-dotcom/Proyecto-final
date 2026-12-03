@@ -1,0 +1,162 @@
+[
+  {
+    "version": 1,
+    "id": "3b352e8b-92ed-4957-a38b-90818cbdc172",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 1,
+    "origen": "radar",
+    "tipo": "RADAR_SIN_PRESENCIA",
+    "valor": null,
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "c1d7d54a-a6fa-4113-b7b6-a7773e69a1a5",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 2,
+    "origen": "radar",
+    "tipo": "PRESENCIA_DETECTADA",
+    "valor": 145,
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "af7233c9-ab34-4240-ac2b-acde5a4baf07",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 3,
+    "origen": "radar",
+    "tipo": "RADAR_DISTANCIA",
+    "valor": 93,
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "469a05ec-73bf-4de7-9c4f-f3fee23e98ea",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 4,
+    "origen": "rfid",
+    "tipo": "RFID_PRESENTADO",
+    "valor": "perfil-demo",
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "c28ffb51-b51f-48a3-8c22-9c3db91e8b45",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 5,
+    "origen": "encoder",
+    "tipo": "GIRO_HORARIO",
+    "valor": null,
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "784c6b64-10da-487b-84f0-dcdfef80a13a",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 6,
+    "origen": "encoder",
+    "tipo": "GIRO_ANTIHORARIO",
+    "valor": null,
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "965835e7-f65d-426a-8ced-fc7df5c54f11",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 7,
+    "origen": "encoder",
+    "tipo": "PULSACION",
+    "valor": null,
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "8fefc0c4-43d2-41ba-a6d4-6c0ac4e1b2f0",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 8,
+    "origen": "joystick",
+    "tipo": "JOYSTICK_DIRECCION",
+    "valor": "CENTRO",
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "ff61bc5f-2bf0-4e4c-a5ce-d4743722dde7",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 9,
+    "origen": "joystick",
+    "tipo": "JOYSTICK_DIRECCION",
+    "valor": "ARRIBA",
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "e5854a3e-1cd6-48d1-8fa8-b801df873dbe",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 10,
+    "origen": "joystick",
+    "tipo": "JOYSTICK_DIRECCION",
+    "valor": "ABAJO",
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "311bb6c1-426a-4b14-8cd4-6d2b285c95d8",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 11,
+    "origen": "joystick",
+    "tipo": "JOYSTICK_DIRECCION",
+    "valor": "IZQUIERDA",
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "7ccde4c0-1287-44cf-bcea-36a431af724c",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 12,
+    "origen": "joystick",
+    "tipo": "JOYSTICK_DIRECCION",
+    "valor": "DERECHA",
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "d4314a0d-53a2-45d9-9c45-67eb06eb9e6f",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 13,
+    "origen": "joystick",
+    "tipo": "JOYSTICK_DIRECCION",
+    "valor": "CENTRO",
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "acb7bbee-fd94-4bfa-8d51-6bbe6d7b7dab",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 14,
+    "origen": "joystick",
+    "tipo": "JOYSTICK_PULSACION",
+    "valor": null,
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "931f1448-dfb5-461c-aaf9-b9cac76a060f",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 15,
+    "origen": "radar",
+    "tipo": "PRESENCIA_PERDIDA",
+    "valor": null,
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  },
+  {
+    "version": 1,
+    "id": "94526b62-5ad7-4704-af84-aa6833bad447",
+    "sesion": "c48abf88-991b-4402-858a-a8edc7fd8a82",
+    "secuencia": 16,
+    "origen": "radar",
+    "tipo": "RADAR_SIN_DATOS",
+    "valor": null,
+    "instante": "2026-12-03T06:40:47.485+00:00"
+  }
+]
