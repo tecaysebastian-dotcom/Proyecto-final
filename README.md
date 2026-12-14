@@ -1,6 +1,6 @@
 # MotionDJ AI
 
-Proyecto universitario de Taller TIC II. La Raspberry Pi 3 captura eventos de cuatro dispositivos. El notebook Windows puede recibirlos en la terminal o en el reproductor PyQt6. Esta rama integra los módulos de Javi publicados en MotionDJ-UTF8.zip (8e53331) con el controlador de Windows. El ZIP se conserva intacto.
+Proyecto universitario de Taller TIC II. La Raspberry Pi 3 captura eventos de cuatro dispositivos. El notebook Windows puede recibirlos en la terminal o en el reproductor PyQt6. Esta rama integra los módulos de Javi con el controlador de Windows. La entrega original de Javi se conserva en el historial de Git (8e53331).
 
 ## Reproductor en Windows
 
