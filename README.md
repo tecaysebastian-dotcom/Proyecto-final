@@ -1,17 +1,59 @@
 # MotionDJ AI
 
-Proyecto universitario de Taller TIC II. La Raspberry Pi 3 captura entradas de cuatro dispositivos y produce eventos. El notebook Windows recibe eventos HTTP/JSON y los muestra en la terminal. La reproducción musical, PyQt6 y las recomendaciones pertenecen a etapas futuras.
+Proyecto universitario de Taller TIC II. La Raspberry Pi 3 captura eventos de cuatro dispositivos. El notebook Windows puede recibirlos en la terminal o en el reproductor PyQt6. Esta rama integra los módulos de Javi con el controlador de Windows. La entrega original de Javi se conserva en el historial de Git (8e53331).
+
+## Reproductor en Windows
+
+**Iniciar-MotionDJ.bat** abre el reproductor y supervisa el enlace SSH. Antes de usarlo, cierra el puente, el túnel y el reproductor manuales. Deja centrado el joystick. Al cerrar la ventana se solicita el cierre del puente. Para volver al modo manual usa **Abrir-MotionDJ.bat**.
+
+El inicio automático utiliza OpenSSH de Windows, la clave id_ed25519 y el usuario raspi. Guarda en .env.motiondj una única línea con la IPv4 cuya clave de host ED25519 ya verificaste en known_hosts. El archivo queda fuera de Git. Si cambia la red, usa `./Iniciar-MotionDJ.bat --ip 192.0.2.8` sustituyendo la IP de ejemplo por la actual. Se conserva la verificación contra la identidad original.
+
+Requiere el despliegue 3.1B en ~/motiondj_31b, ~/venvs/tic y ~/perfiles-motiondj.json en la Pi. El supervisor se ejecuta en memoria. Comprueba salud antes de iniciar y cada tres segundos. Si falla la red o los sensores están ocupados, reintenta tras ocho segundos. Si falla la identidad, la autenticación o el proceso de sensores, revisa la causa y vuelve a abrir.
+
+El túnel automático empieza en 18766. Si SSH rechaza el reenvío, prueba hasta 18775 y espera 30 segundos antes de repetir el ciclo. El receptor de Windows permanece en 8765. La interfaz muestra el puerto de la Pi y el tiempo desde el último evento. El equipo verificó el arranque automático y los controles físicos en la Pi 3. Queda pendiente comprobar la recuperación tras un corte real de WiFi.
+
+![Reproductor en Windows](docs/reproductor-windows.png)
+
+Desde la raíz abre **Abrir-MotionDJ.bat**. Usa el Python de .venv y el receptor integrado en 127.0.0.1:8765. Cierra antes cualquier receptor independiente que use el mismo puerto. Si la ventana indica «Sin receptor HTTP», solo funcionarán los controles locales.
+
+En una copia nueva, con autorización para instalar, prepara el entorno una vez en PowerShell:
+
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-gui.txt
+```
+
+Para ensayar sin salida de audio ni red ejecuta `.\Abrir-MotionDJ.bat --ensayo --sin-red`. En **Sensores** usa los botones virtuales o «Iniciar secuencia» para probar los 16 eventos. Evita mezclar la simulación con entradas físicas. Para usar solo el receptor de terminal sigue la sección de demostración, con la interfaz cerrada.
+
+- El encoder ajusta el volumen de 0 a 100 en pasos de 5. Ambos pulsadores alternan reproducción y pausa.
+- El joystick cambia de pista con izquierda y derecha, y ajusta volumen con arriba y abajo.
+- RFID selecciona Sebastián (llavero, perfil rojo), Javi (tarjeta 1, morado) o Wanako (tarjeta 2, azul) por alias. El mapa privado se conserva en la Pi. El perfil sigue activo al retirar la tarjeta. Para salir elige **Invitado**. El selector también admite perfiles de ensayo. Estos perfiles personalizan la biblioteca compartida y no son un mecanismo de autenticación.
+- **Biblioteca → Historial** muestra las pistas más recientes primero y su número de reproducciones por perfil. Se cuenta una vez por carga al detectar avance del audio. Pausar, reanudar o cambiar de perfil a mitad de una reproducción ya contabilizada no la duplica. Al quitar una pista de la biblioteca se quita también de favoritos e historial de todos los perfiles. **Para ti** utiliza los favoritos del perfil activo y la similitud espectral. Las preferencias y el historial se guardan localmente en Windows.
+- En **Sensores → Zona del radar** puedes ajustar el límite de pausa entre 60 y 600 cm. El umbral de regreso queda 50 cm por debajo. Al iniciar se activan ambas opciones y se restablecen los límites de 150 y 100 cm. Una distancia superior a 150 cm durante 3 s pausa la pista. Volver a 150 cm o menos cancela el conteo. Entre 101 y 150 cm se conserva el estado. A 100 cm o menos se reanuda solo una pausa automática de la misma sesión. La ausencia confirmada sigue pausando inmediatamente.
+- Usa el puente con `--distancias`. La Pi solo transmite cambios. El contador usa la última distancia recibida. Una pausa manual, un cambio de pista o perfil, un error UART o un aviso de falta de datos cancelan la automatización pendiente. Si el túnel se corta sin aviso durante la cuenta, esta puede completarse igualmente.
+- La recepción HTTP confirma la aceptación del evento. El motor informa el estado de audio. «Último evento» mide actividad reciente y no garantiza que el túnel continúe abierto.
+
+### Pruebas de integración
+
+Desde la raíz, con el entorno preparado:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s pruebas -v
+.\.venv\Scripts\python.exe -B -m windows.prueba_gui
+```
+
+La segunda suite incluye una prueba Qt Multimedia con salida silenciada y HTTP local en un puerto temporal. Falta validar el enlace físico tras un corte y el reinicio conjunto de los sensores. Esta versión utiliza un reproductor individual.
 
 | Carpeta | Responsabilidad |
 |---|---|
 | `raspberry/` | Lectores, coordinador concurrente, adaptador de eventos y emisor HTTP con cola acotada |
-| `windows/` | Receptor en localhost, deduplicación en memoria y simulador de sensores |
+| `windows/` | Receptor local, simulador, controlador, interfaz, biblioteca, análisis y audio |
 | `comun/` | Tipos y validación del contrato JSON v1 |
 | `pruebas/` | Suite automatizada con hardware simulado |
 | `pruebas/originales/` | Cinco programas individuales para ejecución manual en la Pi |
 | `docs/` | Ejemplos JSON con perfiles ficticios |
 
-Ejecutar los comandos desde la raíz del repositorio. Para el notebook y las pruebas basta Python y su biblioteca estándar. Referencias del proyecto: Python 3.13 en la Pi y 3.14 en Windows.
+Ejecutar los comandos desde la raíz del repositorio. Para el receptor de terminal y las pruebas sin interfaz basta Python y su biblioteca estándar. Referencias del proyecto: Python 3.13 en la Pi y 3.14 en Windows.
 
 ## Demostración en Windows
 
@@ -51,15 +93,15 @@ python -m raspberry.integrador --distancias
 Mantener la palanca centrada hasta completar la calibración. Ejecutar un solo propietario de los sensores a la vez. Para usar el puente durante una prueba autorizada, cerrar primero el integrador y mantener el receptor Windows activo. Desde el notebook iniciar el túnel con un destino SSH previamente verificado:
 
 ```powershell
-ssh -N -o ExitOnForwardFailure=yes -R 127.0.0.1:18765:127.0.0.1:8765 USUARIO@HOST_PI
+ssh -N -o ExitOnForwardFailure=yes -R 127.0.0.1:18766:127.0.0.1:8765 USUARIO@HOST_PI
 ```
 
-En la Pi comprobar que 18765 escucha únicamente en loopback y consultar salud. Usar un mapa de perfiles privado fuera del repositorio. Sin mapa se omiten las tarjetas desconocidas.
+En la Pi comprobar que 18766 escucha únicamente en loopback y consultar salud. Usar un mapa de perfiles privado fuera del repositorio. Sin mapa se omiten las tarjetas desconocidas.
 
 ```sh
-ss -ltn 'sport = :18765'
-curl --fail --max-time 3 http://127.0.0.1:18765/v1/salud
-python -m raspberry.puente --receptor http://127.0.0.1:18765 --perfiles "$HOME/perfiles-motiondj.json" --distancias
+ss -ltn 'sport = :18766'
+curl --fail --max-time 3 http://127.0.0.1:18766/v1/salud
+python -m raspberry.puente --receptor http://127.0.0.1:18766 --perfiles "$HOME/perfiles-motiondj.json" --distancias
 ```
 
 El adaptador convierte el UID a un alias local y preserva la hora de captura. El emisor reintenta hasta tres veces con el mismo ID. Al terminar, revisar los contadores de aceptados, envíos sin confirmar y pendientes. La cola es volátil. Consultar `ESTADO_PROYECTO.md` antes de interpretar estos resultados como aprobación de un bloque.
