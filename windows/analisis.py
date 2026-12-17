@@ -12,9 +12,9 @@ BORDES = np.unique(np.rint(np.geomspace(2, N // 2, 65)).astype(int))
 VENTANA = np.hanning(N)
 
 
-def decodificar(ruta, segundos):
+def decodificar(ruta, segundos, hz=HZ, canales=1):
     # Las pistas de ensayo no dependen de ningún códec externo.
-    if ruta.suffix.lower() == ".wav":
+    if ruta.suffix.lower() == ".wav" and hz == HZ and canales == 1 and segundos is not None:
         try:
             with wave.open(str(ruta), "rb") as w:
                 if (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, HZ):
@@ -37,12 +37,11 @@ def decodificar(ruta, segundos):
         "-i",
         str(Path(ruta).resolve()),
         "-vn",
-        "-t",
-        str(segundos),
+        *(["-t", str(segundos)] if segundos is not None else []),
         "-ac",
-        "1",
+        str(canales),
         "-ar",
-        str(HZ),
+        str(hz),
         "-f",
         "s16le",
         "pipe:1",

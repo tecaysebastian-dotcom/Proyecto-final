@@ -42,9 +42,10 @@ class AutoMix:
         self._detener = Event()
         self._hilo: Thread | None = None
 
-    def establecer_pistas(self, pistas: list[str | Path]) -> None:
+    def establecer_pistas(self, pistas: list[str | Path], importadas=()) -> None:
         with self._lock:
-            self._pistas = [Path(p) for p in pistas]
+            propias = list(dict.fromkeys(Path(p) for p in importadas))
+            self._pistas = propias if len(propias) >= 2 else [Path(p) for p in pistas]
 
     def registrar_bpm(self, ruta: str | Path, bpm: float) -> None:
         """Permite inyectar o cachear el BPM de una pista sin recalcularlo."""
@@ -117,16 +118,23 @@ class AutoMix:
         if siguiente_pista is None:
             return False
 
-        siguiente_deck = "B" if self.deck_activo == "A" else "A"
-        fade_real = min(self.duracion_fade, max(0.2, restante))
+        self.transicion(siguiente_pista, min(self.duracion_fade, restante))
+        return True
 
-        self.motor.load_track(siguiente_pista, deck_id=siguiente_deck)
+    def reiniciar(self):
+        self._historial.clear()
+        self._transicion_disparada = False
+
+    def transicion(self, siguiente_pista, duracion, datos=None, entrada=0.0):
+        actual = self.motor._get_deck(self.deck_activo).track
+        actual = actual.path if actual else None
+        siguiente_deck = "B" if self.deck_activo == "A" else "A"
+        info = self.motor.load_track(siguiente_pista, deck_id=siguiente_deck, samples=datos)
+        if entrada:
+            self.motor.seek(entrada, siguiente_deck)
         self.motor.play(siguiente_deck)
-        self.motor.trigger_crossfade(
-            siguiente_deck,
-            duration_sec=fade_real,
-            pause_outgoing=True,
-        )
+        self.motor.trigger_crossfade(siguiente_deck, min(duracion, info.duration_sec / 2),
+                                     pause_outgoing=True)
 
         with self._lock:
             if actual is not None and actual not in self._historial:

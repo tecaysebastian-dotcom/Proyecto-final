@@ -9,6 +9,10 @@ from queue import PriorityQueue
 from itertools import count
 from windows import biblioteca, analisis
 from windows.audio import Ensayo
+from windows.bpm import estimar_bpm_archivo
+from windows.motor_musical import AdaptadorReproductor, SAMPLE_RATE
+from windows.mezcla import titulo_limpio, planificar, preparar
+from concurrent.futures import ThreadPoolExecutor
 import time
 from pathlib import Path
 from threading import Thread
@@ -27,7 +31,8 @@ if find_spec("PyQt6") is None:
 else:
     from PyQt6 import QtWidgets as W, QtCore as C, QtGui as G
     from PyQt6.QtCore import pyqtSignal as Signal
-    from windows.audio import Audio
+    from windows.audio import Audio as AudioClasico
+    Audio = AdaptadorReproductor
 
     MOTOR = "PyQt6"
 
@@ -201,8 +206,9 @@ class Perilla(W.QDial):
 class Principal(W.QWidget):
     recibido = Signal(dict)
     analizado = Signal(object)
+    ritmo = Signal(object, float)
 
-    def __init__(self, puerto=8765, carpeta=None, ensayo=False):
+    def __init__(self, puerto=8765, carpeta=None, ensayo=False, clasico=False):
         super().__init__()
         self.setObjectName("fondo")
         self.setWindowTitle("MotionDJ AI  /  Reproductor")
@@ -229,12 +235,17 @@ class Principal(W.QWidget):
             if ruta.is_file() and ruta not in self.pistas:
                 self.pistas.append(ruta)
         self.indice = 0
+        # Preservar datos de versiones anteriores sin activarlos en el reproductor.
+        self.reserva = {k: datos[k] for k in ("listas", "activas", "fichas") if k in datos}
         self.perfil = datos.get("perfil", "Invitado")
+        if self.perfil not in biblioteca.PERFILES:
+            self.perfil = "Invitado"
+        # Conservamos las preferencias antiguas sin ofrecer esos perfiles en la interfaz.
         self.favoritos = {k: set(map(Path, v)) for k, v in datos.get("perfiles", {}).items()}
         self.historial = {k: {Path(p): n for p, n in v.items()}
                           for k, v in datos.get("historial", {}).items()}
         self.registrada = False
-        for nombre in (*biblioteca.PERFILES, "perfil-demo", "perfil-luna", "perfil-sol", self.perfil):
+        for nombre in biblioteca.PERFILES:
             self.favoritos.setdefault(nombre, set())
         self.ensayo = ensayo
         self.vectores = {}
@@ -251,9 +262,24 @@ class Principal(W.QWidget):
         self.total = 0
         self.controlador = Controlador()
         self.crear_principal()
-        self.audio = (Ensayo if ensayo else Audio)(self, self.error, self.fin_pista)
+        motor = AudioClasico if clasico and MOTOR == "PyQt6" else Audio
+        try:
+            self.audio = (Ensayo if ensayo else motor)(self, self.error, self.fin_pista)
+        except Exception as exc:
+            if motor is not AdaptadorReproductor or ensayo:
+                raise
+            self.audio = AudioClasico(self, self.error, self.fin_pista)
+            self.error(f"Modo clásico sin mezcla. Comprueba el dispositivo de audio. {exc}")
+        self.dj = getattr(self.audio, "automatico", None)
+        self.controles_dj.setVisible(self.dj is not None)
+        self.bpms = {}
+        self.precarga = None
+        self.plan = None
+        self.manual = False
+        self.preparador = ThreadPoolExecutor(max_workers=1, thread_name_prefix="precarga") if self.dj else None
         self.crear_biblioteca()
         self.crear_monitor()
+        self.ritmo.connect(self.registrar_ritmo, C.Qt.ConnectionType.QueuedConnection)
         self.worker = Thread(target=self.trabajar, daemon=True)
         self.worker.start()
         self.cargar(0, False)
@@ -282,6 +308,13 @@ class Principal(W.QWidget):
         self.timer.start(40)
 
     def fin_pista(self):
+        if self.dj:
+            i = self.indice + 1
+            if self.automix.isChecked() and len(self.pistas) >= 5:
+                # También al adelantar directamente al final sin tiempo para precargar.
+                i = 3 + ((self.indice - 2) % (len(self.pistas) - 3)) if self.indice >= 3 else 3
+            self.cargar(i, True, automatica=True)
+            return
         pista = self.indice
 
         def continuar():
@@ -294,7 +327,7 @@ class Principal(W.QWidget):
         if self.lectura_ok:
             try:
                 biblioteca.guardar(self.carpeta, self.archivos, self.perfil, self.favoritos,
-                                   self.historial)
+                                   self.historial, self.reserva)
             except OSError as e:
                 self.error("No se pudieron guardar los cambios. " + str(e))
 
@@ -303,6 +336,7 @@ class Principal(W.QWidget):
 
     def trabajar(self):
         vistos = set()
+        ritmos = set()
         while not self.cierre.is_set():
             prioridad, _, ruta = self.cola.get()
             if ruta is None:
@@ -316,6 +350,14 @@ class Principal(W.QWidget):
                 datos = None
             if not self.cierre.is_set():
                 self.analizado.emit((ruta, prioridad, datos))
+            if self.dj and ruta not in ritmos and not self.cierre.is_set():
+                try:
+                    bpm = estimar_bpm_archivo(ruta)
+                except Exception:
+                    bpm = 0.0
+                ritmos.add(ruta)
+                if not self.cierre.is_set():
+                    self.ritmo.emit(ruta, bpm)
 
     def resultado(self, info):
         ruta, prioridad, datos = info
@@ -356,7 +398,7 @@ class Principal(W.QWidget):
             texto = "Marca una pista como favorita para descubrir música similar."
         elif self.recomendadas:
             primera = next(iter(self.recomendadas))
-            texto = "Por tus favoritos · " + primera.stem
+            texto = "Por tus favoritos · " + titulo_limpio(primera)
         else:
             texto = "Sin coincidencias aún. Añade más pistas o espera al análisis."
         self.sugerida.setText(
@@ -405,9 +447,9 @@ class Principal(W.QWidget):
         der.addStretch()
         self.barra = W.QSlider(C.Qt.Orientation.Horizontal)
         self.barra.setAccessibleName("Posición de reproducción")
-        self.barra.sliderReleased.connect(lambda: self.audio.mover(self.barra.value()))
+        self.barra.sliderReleased.connect(lambda: self.buscar_posicion(self.barra.value()))
         self.barra.actionTriggered.connect(
-            lambda _: self.audio.mover(self.barra.sliderPosition())
+            lambda _: self.buscar_posicion(self.barra.sliderPosition())
             if not self.barra.isSliderDown()
             else None
         )
@@ -432,13 +474,38 @@ class Principal(W.QWidget):
         grupo.setSpacing(30)
         grupo.setStretch(1, 1)
         self.usuario = W.QComboBox()
-        for alias in dict.fromkeys([*biblioteca.PERFILES, *self.favoritos]):
+        for alias in biblioteca.PERFILES:
             self.usuario.addItem(biblioteca.identidad(alias)[0], alias)
         self.usuario.setMinimumWidth(146)
         self.usuario.currentIndexChanged.connect(lambda _: self.cambiar_perfil(self.usuario.currentData()))
         self.avatar = label("")
         self.avatar.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
         self.avatar.setFixedSize(34, 34)
+        self.controles_dj = W.QWidget()
+        dj = W.QHBoxLayout(self.controles_dj)
+        dj.setContentsMargins(0, 0, 0, 0)
+        self.automix = W.QCheckBox("AutoMix")
+        self.automix.setToolTip("Mezclar al final de la pista según la proximidad de BPM")
+        self.automix.toggled.connect(self.cancelar_precarga)
+        self.duracion_fade = W.QComboBox()
+        for segundos in (1, 2, 3, 4, 6, 8):
+            self.duracion_fade.addItem(f"{segundos} s", segundos)
+        self.duracion_fade.insertItem(0, "Inteligente", None)
+        self.duracion_fade.setCurrentIndex(0)
+        self.duracion_fade.currentIndexChanged.connect(self.cancelar_precarga)
+        self.duracion_fade.setToolTip("Inteligente adapta la duración al pulso de ambas pistas")
+        self.duracion_fade.setAccessibleName("Duración del crossfade")
+        self.mezclar = boton("Mezclar ahora", self.mezcla_manual, "mini")
+        self.mezclar.setEnabled(False)
+        self.estado_dj = label("Deck A", "verde")
+        dj.addWidget(self.estado_dj)
+        dj.addStretch()
+        dj.addWidget(self.automix)
+        dj.addSpacing(16)
+        dj.addWidget(label("Crossfade", "sub"))
+        dj.addWidget(self.duracion_fade)
+        dj.addWidget(self.mezclar)
+        l.addWidget(self.controles_dj)
         self.sugerida = label("")
         self.sugerida.setMinimumWidth(0)
         self.b_sugerida = boton("Escuchar", self.sugerir_pista, "mini")
@@ -512,6 +579,7 @@ class Principal(W.QWidget):
                 self.biblio, "MotionDJ", "Las tres pistas de ensayo siempre están disponibles."
             )
             return
+        self.cancelar_precarga()
         ruta = self.pistas.pop(i)
         self.archivos.remove(ruta)
         for favoritos in self.favoritos.values():
@@ -575,7 +643,7 @@ class Principal(W.QWidget):
             bloques.append(w)
         tarjeta, radar, encoder, joy = [w.layout() for w in bloques]
         self.tarjetas = W.QComboBox()
-        for alias in (*biblioteca.PERFILES, "perfil-demo", "perfil-luna", "perfil-sol"):
+        for alias in biblioteca.PERFILES:
             if alias != "Invitado":
                 self.tarjetas.addItem(biblioteca.identidad(alias)[0], alias)
         tarjeta.addWidget(self.tarjetas)
@@ -685,9 +753,9 @@ class Principal(W.QWidget):
             fav = ruta in self.favoritos.get(self.perfil, set())
             if self.solo.isChecked() and not fav:
                 continue
-            if self.busca.text().casefold() not in ruta.stem.casefold():
+            if self.busca.text().casefold() not in (titulo_limpio(ruta) + " " + ruta.stem).casefold():
                 continue
-            item = W.QListWidgetItem(f"{i + 1:02}    {ruta.stem}   " + ("  ★" if fav else ""))
+            item = W.QListWidgetItem(f"{i + 1:02}    {titulo_limpio(ruta)}   " + ("  ★" if fav else ""))
             if self.para_mi.isChecked():
                 item.setText(item.text() + f"  ·  similitud {self.recomendadas[ruta]:.2f}")
             if self.recientes.isChecked():
@@ -732,6 +800,11 @@ class Principal(W.QWidget):
             self.cargar(self.pistas.index(Path(archivos[0])), False)
 
     def cambiar_perfil(self, alias):
+        if alias not in biblioteca.PERFILES:
+            return
+        self.cancelar_precarga()
+        if self.dj:
+            self.dj.reiniciar()
         self.controlador.cancelar_reanudacion()
         self.perfil = alias
         self.favoritos.setdefault(alias, set())
@@ -756,31 +829,125 @@ class Principal(W.QWidget):
         )
         self.usuario.setStyleSheet(f"QComboBox {{color:{color};border:1px solid {color}}}")
         with C.QSignalBlocker(self.usuario):
-            if self.usuario.findData(self.perfil) < 0:
-                self.usuario.addItem(nombre, self.perfil)
             self.usuario.setCurrentIndex(self.usuario.findData(self.perfil))
         self.recomendar()
         self.listar()
 
-    def cargar(self, i, tocar):
-        self.controlador.cancelar_reanudacion()
-        self.registrada = False
-        self.indice = i % len(self.pistas)
-        self.detalles()
-        self.refrescar()
-        self.audio.cargar(self.pistas[self.indice])
-        self.enlazar()
+    def registrar_ritmo(self, ruta, bpm):
+        if not self.cierre.is_set() and ruta in self.pistas:
+            self.bpms[ruta] = bpm
+            self.dj.registrar_bpm(ruta, bpm)
+
+    def cancelar_precarga(self):
+        if self.precarga:
+            self.precarga[1].cancel()
+            self.precarga = None
+        self.plan = None
+        self.manual = False
+
+    def buscar_posicion(self, ms):
+        self.cancelar_precarga()
+        self.audio.mover(ms)
+
+    def mezcla_manual(self):
+        if self.audio.estado()[0]:
+            self.cancelar_precarga()
+            self.manual = True
+
+    def actualizar_dj(self, activo, t, d):
+        motor = self.audio.motor
+        snap = motor.get_engine_snapshot()
+        deck = self.audio.deck_activo
+        ruta = self.pistas[self.indice]
+        bpm = self.bpms.get(ruta)
+        ritmo = f"{bpm:.1f} BPM" if bpm else ("Sin BPM" if bpm == 0 else "Analizando BPM…")
+        texto = f"Deck {deck}  ·  {ritmo}"
+        if snap["fade_activo"]:
+            avance = (1 + snap["crossfader"] * (1 if deck == "B" else -1)) * 50
+            texto = f"{self.audio.otro} → {deck}  ·  {avance:.0f} %  ·  {ritmo}"
+        self.estado_dj.setText(texto)
+        self.estado_dj.setToolTip("")
+        self.mezclar.setEnabled(activo and not snap["fade_activo"] and not self.manual)
+        if not activo and self.manual:
+            self.cancelar_precarga()
+        if not activo or snap["fade_activo"] or not (self.automix.isChecked() or self.manual):
+            return
+        restante = (d - t) / 1000
+        if not self.manual and restante > 25:
+            return
+        if not self.precarga:
+            # Los BPM se obtienen en el trabajador de análisis, nunca en un cuadro de Qt.
+            self.dj.establecer_pistas(self.pistas, self.pistas[3:])
+            for pista in self.pistas:
+                if pista not in self.bpms:
+                    self.dj.registrar_bpm(pista, 0.0)
+            destino = self.dj.elegir_siguiente(ruta)
+            if destino is None or destino == ruta:
+                self.manual = False
+                return
+            self.precarga = destino, self.preparador.submit(
+                preparar, self.audio.muestras_activas(), destino, t / 1000 if self.manual else None,
+                self.duracion_fade.currentData() is None
+            )
+        destino, tarea = self.precarga
+        if not tarea.done():
+            return
+        try:
+            datos, fin, entrada, salida, llegada = tarea.result()
+            if self.plan is None:
+                self.plan = planificar(fin, entrada, salida, llegada,
+                                       self.duracion_fade.currentData(), t / 1000,
+                                       len(datos) / SAMPLE_RATE - entrada, self.manual)
+            plan = self.plan
+            self.estado_dj.setText(f"{texto}  ·  {plan.segundos:.1f} s")
+            self.estado_dj.setToolTip(f"Siguiente · {titulo_limpio(destino)}")
+            if t / 1000 < plan.inicio:
+                return
+            self.cancelar_precarga()
+            duracion = min(plan.segundos, max(0.0, fin - t / 1000))
+            # Compensar el desfase del temporizador de la interfaz (40 ms por ciclo).
+            retraso = min(.08, max(0.0, t / 1000 - plan.inicio)) if plan.alineado else 0
+            self.audio.cargar_con_crossfade(destino, duracion, datos, plan.entrada + retraso)
+        except Exception as exc:
+            self.cancelar_precarga()
+            self.automix.setChecked(False)
+            self.error(f"No se pudo mezclar {destino.name}. {exc}")
+            return
+        # Conservar una posible cuenta de pausa por distancia durante el cambio.
+        self.mostrar_pista(self.pistas.index(destino))
+
+    def cargar(self, i, tocar, automatica=False):
+        self.cancelar_precarga()
+        if not automatica:
+            self.controlador.cancelar_reanudacion()
+        i %= len(self.pistas)
+        try:
+            self.audio.cargar(self.pistas[i])
+        except Exception as exc:
+            self.automix.setChecked(False)
+            self.error(f"No se pudo abrir {self.pistas[i].name}. {exc}")
+            if not hasattr(self, "indice"):
+                raise
+            return
+        self.mostrar_pista(i)
         if tocar:
             self.audio.tocar(True)
+
+    def mostrar_pista(self, i):
+        self.registrada = False
+        self.indice = i
+        self.detalles()
+        self.refrescar()
+        self.enlazar()
 
     def detalles(self):
         ruta = self.pistas[self.indice]
         self.arte.indice = self.indice
         self.arte.update()
         self.titulo.setText(
-            self.titulo.fontMetrics().elidedText(ruta.stem, C.Qt.TextElideMode.ElideRight, 360)
+            self.titulo.fontMetrics().elidedText(titulo_limpio(ruta), C.Qt.TextElideMode.ElideRight, 360)
         )
-        self.titulo.setToolTip(ruta.stem)
+        self.titulo.setToolTip(titulo_limpio(ruta))
         origen = "MotionDJ  /  Demo" if self.indice < 3 else "Archivo local"
         self.info.setText(
             f"{origen}     ·     {ruta.suffix[1:].upper()}     ·     {self.indice + 1:02} / {len(self.pistas):02}"
@@ -796,12 +963,17 @@ class Principal(W.QWidget):
         self.audio.tocar(not self.audio.estado()[0])
 
     def actualizar(self):
+        if self.dj:
+            self.audio.comprobar_fin()
         activo, t, d = self.audio.estado()
         orden = self.controlador.actualizar(
             activo=activo, pausar=self.auto.isChecked(), reanudar=self.reanudar.isChecked()
         )
         if orden is not None:
             self.audio.tocar(orden.tocar)
+            activo, t, d = self.audio.estado()
+        if self.dj:
+            self.actualizar_dj(activo, t, d)
             activo, t, d = self.audio.estado()
         restante = self.controlador.segundos_restantes()
         if restante is not None:
@@ -872,6 +1044,8 @@ class Principal(W.QWidget):
 
     def aplicar(self, e, via):
         origen, t, v = e["origen"], e["tipo"], e["valor"]
+        if t == "RFID_PRESENTADO" and v not in biblioteca.PERFILES:
+            return
         orden = self.controlador.decidir(
             e, activo=self.audio.estado()[0], volumen=self.volumen.value(),
             pausar=self.auto.isChecked(), reanudar=self.reanudar.isChecked(),
@@ -905,6 +1079,9 @@ class Principal(W.QWidget):
             self.enlace.cerrar()
         self.demo.stop()
         self.cierre.set()
+        self.cancelar_precarga()
+        if self.preparador:
+            self.preparador.shutdown(wait=False, cancel_futures=True)
         if hasattr(self.audio, "cerrar"):
             self.audio.cerrar()
         else:
@@ -922,6 +1099,7 @@ class Principal(W.QWidget):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--clasico", action="store_true", help="Usar Qt Multimedia sin AutoMix")
     parser.add_argument("--raspi", action="store_true")
     parser.add_argument("--ip", help="IPv4 actual de la Raspberry")
     parser.add_argument("--puerto", type=int, default=8765)
@@ -932,7 +1110,7 @@ if __name__ == "__main__":
     app.setApplicationName("MotionDJ")
     app.setStyle("Fusion")
     app.setStyleSheet(CSS)
-    ui = Principal(None if args.sin_red else args.puerto, ensayo=args.ensayo)
+    ui = Principal(None if args.sin_red else args.puerto, ensayo=args.ensayo, clasico=args.clasico)
     if args.raspi:
         from windows.enlace import Enlace
         if not ui.servidor or ui.servidor.server_port != 8765:

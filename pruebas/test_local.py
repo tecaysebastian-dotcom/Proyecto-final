@@ -40,7 +40,7 @@ class Local(unittest.TestCase):
         for n, (o, t, v) in enumerate(ESCENA, 1):
             self.assertEqual(enviar(crear(self.e["sesion"], n, o, t, v), self.puerto), "aceptado")
         self.assertEqual(len(self.log), len(ESCENA))
-        self.assertNotIn("perfil-demo", "".join(self.log))
+        self.assertNotIn("perfil-", "".join(self.log))
 
     def test_duplicado_y_conflicto(self):
         with ThreadPoolExecutor(4) as grupo:

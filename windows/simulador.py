@@ -10,7 +10,7 @@ from comun.protocolo import crear
 
 ESCENA = [
     ("radar", "RADAR_SIN_PRESENCIA", None), ("radar", "PRESENCIA_DETECTADA", 145),
-    ("radar", "RADAR_DISTANCIA", 93), ("rfid", "RFID_PRESENTADO", "perfil-demo"),
+    ("radar", "RADAR_DISTANCIA", 93), ("rfid", "RFID_PRESENTADO", "perfil-sebastian"),
     ("encoder", "GIRO_HORARIO", None), ("encoder", "GIRO_ANTIHORARIO", None),
     ("encoder", "PULSACION", None),
     *(("joystick", "JOYSTICK_DIRECCION", d) for d in
