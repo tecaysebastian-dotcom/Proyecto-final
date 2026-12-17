@@ -1,4 +1,10 @@
-# Estado de MotionDJ AI · 3 de diciembre de 2026
+# Estado de MotionDJ AI — 15 de diciembre de 2026
+
+La rama local de integración de AutoMix parte de main en 7984f21. El reproductor PyQt6 incorpora BPM, dos decks, mezcla manual y automática. Las pruebas de escritorio incluyen eventos HTTP simulados y salida de audio silenciada. El equipo confirmó previamente los cuatro dispositivos, los tres perfiles y el arranque conjunto con la versión anterior. Queda comprobar la mezcla audible con el montaje físico y la recuperación tras un corte real de WiFi.
+
+El fundido inteligente analiza los extremos, adapta la duración e intenta alinear los golpes en el centro de la transición. En el ensayo con cinco MP3 locales y volumen silenciado, las cinco selecciones individuales excluyeron las demos. En dos pares se detectaron pulsos en ambos extremos. Los tres restantes conservaron el fundido de respaldo. No se incluyen archivos musicales de usuarios.
+
+## Registro histórico del 3 de diciembre de 2026
 
 | Bloque | Evidencia y decisión |
 |---|---|
@@ -32,3 +38,19 @@ Usar el entorno virtual de la prueba conjunta. Contrastar los hashes con los arc
 1. Revisar la carpeta candidata y el historial remoto con una cuenta que tenga acceso. Si el remoto contiene trabajo, integrarlo en una copia clonada antes de preparar el primer commit.
 2. Ejecutar la suite desde la raíz y revisar el diff completo, incluida la lista de archivos que Git incorporaría. Esperar autorización explícita para el commit y para publicar.
 3. En otra sesión autorizada, diagnosticar las lecturas del joystick y comprobar la recuperación del enlace tras un corte controlado mientras el puente sigue activo. Registrar cierre, reinicio y evidencia en ambos extremos.
+
+## Mezcla local
+
+Se ajustó la detección de finales débiles y el análisis de ataques graves
+en precarga. En cinco cruces renderizados sin altavoces no se observaron ventanas completas de
+100 ms por debajo de −40 dBFS ni muestras saturadas. Falta evaluación auditiva en sala.
+
+## Reproductor local · 16 de diciembre
+
+Se restauró la biblioteca sencilla con favoritos, historial y sugerencias por perfil.
+Se mantienen los ajustes de entrada, detección del pulso y control de picos del fundido.
+
+En cinco transiciones renderizadas en memoria con el volumen al 100 % no se observaron muestras
+saturadas. En el caso con la introducción más débil, el nivel RMS mínimo en ventanas de 100 ms
+pasó de −36,1 a −25,9 dBFS al ajustar el punto de entrada. Esta medida describe el nivel de señal.
+Queda pendiente la escucha en sala con los sensores físicos.

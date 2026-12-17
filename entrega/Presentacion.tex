@@ -1,0 +1,115 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx,amsmath,tikz}
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+
+\definecolor{ink}{HTML}{17213B}
+\definecolor{vio}{HTML}{5841B3}
+\definecolor{mint}{HTML}{57E1C1}
+\definecolor{pale}{HTML}{EFF1FB}
+\definecolor{teal}{HTML}{006D67}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=white,bg=ink}
+\setbeamercolor{background canvas}{bg=ink}
+\setbeamercolor{structure}{fg=mint}
+\setbeamertemplate{footline}{\hspace{7mm}\color{mint}MotionDJ AI\hfill Universidad de Concepción\hfill\insertframenumber\hspace{7mm}\vskip3mm}
+\newcommand{\dato}[2]{{\large\color{mint}\bfseries #1}\par\smallskip #2\par\medskip}
+\begin{document}
+
+% Sebastián · 0:00 a 0:40
+% Pregunten qué debería pasar al volver a la sala si la música quedó en pausa. Presenten al equipo y anticipen que van a comprobar dos respuestas distintas.
+\begin{frame}
+{\small\color{mint}\bfseries APERTURA}\par\medskip{\LARGE\bfseries MotionDJ AI}\par\smallskip ¿Cuándo debería volver a sonar la música?\par\bigskip
+\begin{tikzpicture}
+\foreach \i in {0,...,63}{\draw[mint,line width=2.5pt] (\i*.18,0) -- ++(0,{.12+abs(sin(15*\i)*cos(7*\i))});}
+\end{tikzpicture}\par\bigskip Sebastián Tecay \ensuremath{\cdot} Javier Espinoza \ensuremath{\cdot} Ignacio Aguilar
+\end{frame}
+
+% Sebastián · 0:40 a 1:30
+% Contrasten salir a buscar algo con pausar para conversar. La distancia por sí sola no identifica la intención. La aplicación conserva la causa de la pausa.
+\begin{frame}
+{\small\color{mint}\bfseries PROBLEMA}\par\medskip{\LARGE\bfseries La misma pausa puede tener dos causas}\par\smallskip La acción correcta depende de quién detuvo la música.\par\bigskip
+\begin{columns}[T,onlytextwidth]\column{0.46\textwidth}\dato{Me alejé}{El radar puede pausar y reanudar al volver.}\column{0.46\textwidth}\dato{Pulsé pausa}{Acercarme al equipo debe mantener el silencio.}\end{columns}\medskip
+
+\end{frame}
+
+% Sebastián · 1:30 a 2:45
+% Sigan un giro del encoder hasta el cambio de volumen. Expliquen cómo una cola separa la captura de la red y por qué un reintento conserva el identificador. Entreguen la palabra a Javier.
+\begin{frame}
+{\small\color{mint}\bfseries ARQUITECTURA}\par\medskip{\LARGE\bfseries De una señal física a una canción}\par\smallskip La Pi envía eventos. El audio permanece en el notebook.\par\bigskip
+\begin{columns}[T,onlytextwidth]\column{0.23\textwidth}\dato{Entradas}{Radar, RFID, joystick y encoder}\column{0.23\textwidth}\dato{Raspberry Pi}{Lectura concurrente y alias}\column{0.23\textwidth}\dato{Red local}{Eventos JSON por HTTP y SSH}\column{0.23\textwidth}\dato{Windows}{Controlador y audio PyQt6}\end{columns}\medskip
+
+\end{frame}
+
+% Javier · 2:45 a 3:45
+% Señalen cada dispositivo físico. Expliquen por qué el joystick necesita el ADS1115 y por qué se deja centrado al iniciar.
+\begin{frame}
+{\small\color{mint}\bfseries HARDWARE}\par\medskip{\LARGE\bfseries Cuatro entradas, cuatro funciones}\par\smallskip La Raspberry Pi 3 B+ reúne señales analógicas, digitales y seriales.\par\bigskip
+\begin{columns}[T,onlytextwidth]\column{0.46\textwidth}\dato{Radar  /  UART}{Detecta presencia y distancia.}\column{0.46\textwidth}\dato{RFID  /  SPI}{Selecciona uno de tres perfiles.}\end{columns}\medskip
+\begin{columns}[T,onlytextwidth]\column{0.46\textwidth}\dato{Joystick  /  I2C}{Cambia de pista y ajusta volumen.}\column{0.46\textwidth}\dato{Encoder  /  GPIO}{Gira para ajustar y pulsa para pausar.}\end{columns}\medskip
+
+\end{frame}
+
+% Javier · 3:45 a 4:45
+% Muestren la pantalla. Identifiquen perfil, favorito y volumen. Aclaren que retirar una tarjeta mantiene el perfil y que el UID se traduce en la Pi.
+\begin{frame}
+{\small\color{mint}\bfseries EXPERIENCIA DE USO}\par\medskip{\LARGE\bfseries Una biblioteca para tres perfiles}\par\smallskip Cada persona conserva sus favoritos y su historial.\par\bigskip
+\begin{columns}\column{.56\textwidth}\includegraphics[width=\linewidth]{interfaz.png}\column{.42\textwidth}\textcolor{mint}{01} Acercar la tarjeta.\par\medskip \textcolor{mint}{02} Marcar una favorita.\par\medskip \textcolor{mint}{03} Cambiar de perfil y regresar.\par\medskip \end{columns}
+\end{frame}
+
+% Javier · 4:45 a 6:00
+% Recorran la figura con 165, 130 y 95 cm. Justifiquen el margen y los tres segundos. Den paso a Ignacio con la pregunta de cómo elegir la siguiente canción.
+\begin{frame}
+{\small\color{mint}\bfseries CONTROL AUTOMÁTICO}\par\medskip{\LARGE\bfseries Volver a la sala no siempre reactiva el audio}\par\smallskip Solo se reanuda una pausa automática de la misma sesión.\par\bigskip
+\begin{center}\resizebox{.94\linewidth}{!}{\begin{tikzpicture}
+\foreach \x/\col/\a/\b in {0/teal/0--100 cm/Reanudar,4/vio/101--150 cm/Mantener,8/ink/Más de 150 cm/Pausar tras 3 s}{
+\fill[\col] (\x,0) rectangle +(3.94,1.65);
+\node[white,font=\bfseries] at (\x+1.97,1.10) {\a};
+\node[white,font=\small] at (\x+1.97,.53) {\b};}
+\end{tikzpicture}}\end{center}\par Una pausa manual se mantiene al regresar.
+\end{frame}
+
+% Ignacio · 6:00 a 6:50
+% La FFT resume la energía por bandas. Comparamos cada candidata con el centro de los favoritos. En el ejemplo, A obtiene 0,8 y B obtiene 0,6. A se parece más al perfil. La puntuación no expresa una probabilidad.
+\begin{frame}
+{\small\color{mint}\bfseries PERSONALIZACIÓN}\par\medskip{\LARGE\bfseries ¿Qué canción se parece a mis favoritas?}\par\smallskip Cada pista se resume en un vector de bandas de frecuencia.\par\bigskip
+\textcolor{mint}{Ejemplo con dos bandas}\quad Perfil $(0{,}8\,;\,0{,}6)$\par\bigskip
+A \quad $(1,0)$ \quad \textcolor{mint}{\rule{6cm}{10pt}}\quad 0,80\par\medskip
+B \quad $(0,1)$ \quad \textcolor{mint}{\rule{4.5cm}{10pt}}\quad 0,60\par\bigskip
+Se sugiere A primero. Las favoritas quedan fuera de la lista.
+\end{frame}
+
+% Ignacio · 6:50 a 7:45
+% AutoMix selecciona por tempo. El segundo deck prepara la pista sin cortar la primera. En el centro ambas ganancias rondan 0,707. Acercamos los golpes sin modificar la velocidad de la canción. Si el pulso es incierto, usamos tres segundos.
+\begin{frame}
+{\small\color{mint}\bfseries MOTOR MUSICAL}\par\medskip{\LARGE\bfseries Cómo pasamos de una pista a otra}\par\smallskip Dos pistas comparten la salida durante el fundido.\par\bigskip
+\begin{columns}[T,onlytextwidth]\column{0.307\textwidth}\dato{Preparar}{Elegir por tempo y cargar la siguiente pista.}\column{0.307\textwidth}\dato{Mezclar}{Bajar A y subir B durante 2, 4 u 8 pulsos.}\column{0.307\textwidth}\dato{Continuar}{Si falta un pulso fiable, usar un cruce de 3 s.}\end{columns}\medskip
+
+\end{frame}
+
+% Los tres · 7:45 a 10:00
+% Javier alterna dos perfiles y recupera una favorita. Ignacio activa Mezclar ahora y deja escuchar el cruce. Sebastián gira el encoder, cambia de canción y se aleja más de 1,5 m durante tres segundos. Regresa a menos de un metro. Pausa manualmente y repite el recorrido para mostrar que la música queda en pausa.
+\begin{frame}
+{\small\color{mint}\bfseries DEMOSTRACIÓN}\par\medskip{\LARGE\bfseries Del llavero a la pausa automática}\par\smallskip La prueba termina con una pausa manual que debe mantenerse.\par\bigskip
+\begin{columns}[T,onlytextwidth]\column{0.23\textwidth}\dato{01   Perfil}{Pasar el llavero y elegir una favorita.}\column{0.23\textwidth}\dato{02   Control}{Girar el encoder y cambiar de pista.}\column{0.23\textwidth}\dato{03   Distancia}{Alejarse 3 s y volver a 1 m.}\column{0.23\textwidth}\dato{04   Intención}{Pausar a mano, alejarse y regresar.}\end{columns}\medskip
+
+\end{frame}
+
+% Ignacio · 10:00 a 11:00
+% Separamos las 69 pruebas generales y las 18 gráficas de los ensayos físicos. En la escucha desaparecieron los silencios. En dos de cinco pares detectamos pulsos en ambos extremos. En los demás usamos el fundido de respaldo.
+\begin{frame}
+{\small\color{mint}\bfseries RESULTADOS}\par\medskip{\LARGE\bfseries Lo que funcionó en el prototipo}\par\smallskip El equipo comprobó el arranque automático y el control físico.\par\bigskip
+\begin{columns}[T,onlytextwidth]\column{0.307\textwidth}\dato{4}{Entradas físicas operativas}\column{0.307\textwidth}\dato{3}{Perfiles con favoritos propios}\column{0.307\textwidth}\dato{87}{Pruebas de software aprobadas}\end{columns}\medskip
+\par 69 pruebas generales y 18 de interfaz. La reconexión física sigue pendiente.
+\end{frame}
+
+% Sebastián · 11:00 a 12:00
+% Expliquen el fallo de puerto y la corrección. Respondan la pregunta inicial. Reserven hasta tres minutos para preguntas e imprevistos.
+\begin{frame}
+{\small\color{mint}\bfseries CIERRE}\par\medskip{\LARGE\bfseries El usuario conserva la última decisión}\par\smallskip El sistema recuerda quién escucha y por qué se detuvo la pista.\par\bigskip
+\begin{columns}[T,onlytextwidth]\column{0.46\textwidth}\dato{Problema resuelto}{Tras fallar el puerto 18765, el lanzador prueba del 18766 al 18775.}\column{0.46\textwidth}\dato{Siguiente validación}{Cortar el WiFi, recuperar el enlace y comprobar que cada giro actúe una sola vez.}\end{columns}\medskip
+
+\end{frame}
+\end{document}

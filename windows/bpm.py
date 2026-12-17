@@ -51,22 +51,10 @@ def estimar_bpm_desde_muestras(
 
 def estimar_bpm_archivo(ruta: str | Path, max_segundos: int = 60) -> float:
     """Decodifica hasta `max_segundos` de un archivo MP3/WAV y calcula su BPM."""
-    import miniaudio
+    from windows.analisis import decodificar, HZ
 
-    archivo = Path(ruta)
-    if not archivo.is_file():
-        raise FileNotFoundError(f"No existe el archivo: {archivo}")
-
-    sample_rate = 22050
-    decodificado = miniaudio.decode_file(
-        str(archivo),
-        output_format=miniaudio.SampleFormat.FLOAT32,
-        nchannels=1,
-        sample_rate=sample_rate,
-    )
-    muestras = np.array(decodificado.samples, dtype=np.float32)
-    limite = sample_rate * max_segundos
-    return estimar_bpm_desde_muestras(muestras[:limite], sample_rate=sample_rate)
+    muestras = decodificar(Path(ruta), max_segundos)
+    return estimar_bpm_desde_muestras(muestras, sample_rate=HZ)
 
 
 def compatibilidad_bpm(bpm_a: float, bpm_b: float) -> float:

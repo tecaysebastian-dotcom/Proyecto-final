@@ -1,8 +1,25 @@
 # MotionDJ AI
 
+[Informe, presentación y demostración](entrega/README.md)
+
 Proyecto universitario de Taller TIC II. La Raspberry Pi 3 captura eventos de cuatro dispositivos. El notebook Windows puede recibirlos en la terminal o en el reproductor PyQt6. Esta rama integra los módulos de Javi con el controlador de Windows. La entrega original de Javi se conserva en el historial de Git (8e53331).
 
 ## Reproductor en Windows
+
+El reproductor utiliza archivos locales. Los sensores requieren conexión con la Raspberry por la red local.
+
+### Mezcla y tempo
+
+El reproductor PyQt6 utiliza dos decks de Ignacio Aguilar y una salida estéreo de miniaudio a 44,1 kHz. Si vienes de la versión anterior, actualiza las dependencias en el entorno del proyecto con el comando de instalación de abajo. El indicador **Deck A** o **Deck B** muestra la pista activa y su tempo estimado. Si el dispositivo no se abre, se avisa y se intenta usar Qt Multimedia. También puedes ejecutar `Abrir-MotionDJ.bat --clasico` para usar el reproductor anterior.
+
+- **AutoMix** se inicia desactivado. Al marcarlo, el programa precarga una candidata y mezcla al final de la pista. Si está desmarcado, el final avanza en orden. **Mezclar ahora** permite pedir una transición durante la reproducción en ambos casos.
+- **Crossfade** arranca en **Inteligente**. Estima el pulso de los extremos y adelanta el fundido para aproximar los golpes cerca del centro. Usa 2, 4 u 8 pulsos según la diferencia de tempo, entre 1,2 y 6 segundos. Si no se detectan dos pulsos fiables usa 3 segundos. No estira el audio ni sincroniza continuamente la velocidad. También puedes elegir una duración fija de 1 a 8 segundos. Las pistas breves y los saltos cerca del final pueden acortar el fundido.
+- Al mezclar, el programa analiza hasta 12 segundos de cada extremo para evitar márgenes casi mudos. En modo inteligente puede omitir hasta 3,7 segundos adicionales de introducción muy débil antes de una entrada sostenida. El motor suaviza picos por encima de 0,94 durante el cruce y mantiene el balance estéreo. Los archivos originales quedan intactos. Con dos o más archivos importados, AutoMix y Mezclar ahora eligen solo entre ellos. La biblioteca mantiene las pistas de ensayo disponibles. Los títulos se limpian solo en pantalla.
+- Cambiar de pista con el joystick o buscar otra posición termina la mezcla. La pausa manual y el radar congelan ambas pistas y el progreso del fundido.
+- El análisis usa los primeros 60 segundos, estima el tempo por autocorrelación y valora tempos cercanos, dobles y mitades sin cambiar la velocidad de las canciones. Se evitan repeticiones hasta recorrer la lista. Si falta el tempo se puede usar el orden de la biblioteca. **Para ti** recomienda pistas por similitud espectral con los favoritos del perfil activo.
+- La decodificación del siguiente tema se ejecuta en segundo plano. Los decks guardan el audio en memoria. Para la demostración usa canciones de duración habitual. El modo de ensayo sin sonido y el modo clásico no activan el mezclador.
+
+### Inicio con sensores
 
 **Iniciar-MotionDJ.bat** abre el reproductor y supervisa el enlace SSH. Antes de usarlo, cierra el puente, el túnel y el reproductor manuales. Deja centrado el joystick. Al cerrar la ventana se solicita el cierre del puente. Para volver al modo manual usa **Abrir-MotionDJ.bat**.
 
@@ -42,7 +59,9 @@ Desde la raíz, con el entorno preparado:
 .\.venv\Scripts\python.exe -B -m windows.prueba_gui
 ```
 
-La segunda suite incluye una prueba Qt Multimedia con salida silenciada y HTTP local en un puerto temporal. Falta validar el enlace físico tras un corte y el reinicio conjunto de los sensores. Esta versión utiliza un reproductor individual.
+La segunda suite prueba el motor de dos decks y el modo clásico con volumen cero, un dispositivo de salida disponible y HTTP local en un puerto temporal. La validación física de las mezclas y de la reconexión WiFi requiere la Raspberry.
+
+Para ensayar en una biblioteca sin archivos importados, reproduce Órbita, espera a ver el BPM, activa AutoMix y adelanta a 0:27. Con las tres pistas de ejemplo debe entrar Eclipse en el deck B. Durante la mezcla, pulsa el encoder para pausar y reanudar. Comprueba el retorno al deck A con Mezclar ahora. Repite la pausa mediante el radar y confirma que acercarse después de una pausa manual conserva el silencio.
 
 | Carpeta | Responsabilidad |
 |---|---|

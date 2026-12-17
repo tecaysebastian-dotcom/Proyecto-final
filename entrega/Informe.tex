@@ -1,0 +1,151 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=21mm,headheight=15pt]{geometry}
+\usepackage{booktabs,tabularx,fancyhdr,xcolor}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx,amsmath,tikz}
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+
+\definecolor{ink}{HTML}{17213B}
+\definecolor{vio}{HTML}{5841B3}
+\definecolor{mint}{HTML}{57E1C1}
+\definecolor{pale}{HTML}{EFF1FB}
+\definecolor{teal}{HTML}{006D67}
+\usepackage[colorlinks=true,urlcolor=vio]{hyperref}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small\color{vio}\textbf{MotionDJ AI}}\rhead{\small Universidad de Concepción}
+\lfoot{\small Ingeniería Civil en Telecomunicaciones}\rfoot{\small\thepage}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.24}
+\begin{document}\raggedright\color{ink}
+{\small\bfseries\color{teal} Proyecto final   /   Diciembre de 2026}\par\medskip{\huge\bfseries MotionDJ AI}\par{\large\color{vio} Control de música por presencia, perfiles RFID y controles físicos}\par\medskip
+\par\smallskip{\large\bfseries Equipo}\par Sebastián Tecay \ensuremath{\cdot} Javier Espinoza \ensuremath{\cdot} Ignacio Aguilar\par
+\par\smallskip{\large\bfseries Resumen}\par En un espacio compartido, quien escucha música puede alejarse del computador o ceder el turno a otra persona. MotionDJ AI combina un radar, un lector de tarjetas y dos controles físicos para responder a esas situaciones. Una Raspberry Pi 3 B+ adquiere las señales y un reproductor en Windows decide cuándo actuar.\par
+\centerline{\includegraphics[width=.70\linewidth]{interfaz.png}}\par{\small\color{teal}Figura 1. Reproductor local con AutoMix activo, volumen a cero y conexión HTTP desactivada.}\par
+\par\smallskip{\large\bfseries Resultado principal}\par El equipo comprobó el arranque automático, el control de reproducción y la separación de favoritos para tres perfiles. En escritorio pasaron 87 pruebas. La recuperación tras una interrupción real del WiFi queda por verificar.\par
+\medskip{\small\color{teal}\textbf{Observación.} Versión técnica del 16 de diciembre de 2026. Integración local sobre 7984f21. La evaluación distingue las pruebas del equipo de las simulaciones.}\par
+\clearpage
+{\small\bfseries\color{teal} 01   /   Diseño}\par\medskip{\huge\bfseries Una biblioteca compartida}\par{\large\color{vio} Cada persona puede recuperar sus favoritos sin buscar su cuenta en el computador.}\par\medskip
+\par\smallskip{\large\bfseries Problema y objetivo}\par Una pausa manual y una pausa provocada por la distancia se ven iguales en pantalla, pero expresan intenciones distintas. Si alguien detiene una canción para conversar, volver a acercarse al equipo no debería reactivarla. El objetivo fue automatizar la reproducción sin perder el control explícito del usuario.\par
+\par\smallskip{\large\bfseries Criterios de funcionamiento}\par Una persona debe poder seleccionar su perfil, cambiar la canción y ajustar el volumen sin usar el teclado. Al alternar entre perfiles, la biblioteca debe conservar las preferencias de cada uno. La aplicación debe distinguir una ausencia confirmada de un fallo de lectura.\par
+\begin{center}\resizebox{.98\linewidth}{!}{\colorbox{pale}{\strut\textbf{\color{ink}Entradas físicas}} \(\longrightarrow\) \colorbox{pale}{\strut\textbf{\color{ink}Raspberry Pi}} \(\longrightarrow\) \colorbox{pale}{\strut\textbf{\color{ink}Túnel SSH}} \(\longrightarrow\) \colorbox{pale}{\strut\textbf{\color{ink}Windows y audio}}}\end{center}\par\smallskip{\large\bfseries Distribución del procesamiento}\par La Raspberry Pi está junto a los dispositivos y se encarga de leerlos. El notebook almacena las pistas, reproduce el audio, dibuja el espectro y calcula las sugerencias. Por la red circulan eventos de control en JSON. Los archivos musicales permanecen en el notebook.\par
+\par\smallskip{\small\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.235\linewidth}>{\raggedright\arraybackslash}p{.24\linewidth}>{\raggedright\arraybackslash}X@{}}\toprule 
+\textbf{Acción} & \textbf{Señal recibida} & \textbf{Respuesta visible}\\\midrule
+Presentar llavero & Alias de perfil & Recuperar favoritos del usuario.\\
+Girar el encoder & Sentido del giro & Modificar el volumen en cinco puntos.\\
+Mover la palanca & Dirección horizontal & Ir a la pista anterior o siguiente.\\
+Alejarse del radar & Distancia o ausencia & Aplicar la regla de pausa.\\
+\bottomrule\end{tabularx}}\par
+\par\smallskip{\large\bfseries Decisión de alcance}\par El radar detecta presencia en su zona de cobertura. Si una segunda persona permanece frente al equipo, la salida del titular puede pasar inadvertida. El perfil se mantiene hasta presentar otra credencial o elegir Invitado.\par
+\par\smallskip{\large\bfseries Entorno de desarrollo}\par En prácticas con Arduino, un microcontrolador suele leer entradas y actuar sobre salidas. Aquí usamos una Raspberry Pi con Linux para ejecutar en paralelo los lectores Python y el enlace SSH. El notebook se encarga de la interfaz, el análisis y la salida de audio.\par
+\medskip{\small\color{teal}\textbf{Observación.} El diseño combina dos decisiones independientes. RFID elige las preferencias de escucha y el radar aporta el contexto de reproducción.}\par
+\clearpage
+{\small\bfseries\color{teal} 02   /   Implementación}\par\medskip{\huge\bfseries Cuatro entradas en paralelo}\par{\large\color{vio} La Raspberry Pi 3 Model B+ integra tres buses y entradas digitales en una sola sesión.}\par\medskip
+\par\smallskip{\small\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.235\linewidth}>{\raggedright\arraybackslash}p{.24\linewidth}>{\raggedright\arraybackslash}X@{}}\toprule 
+\textbf{Componente} & \textbf{Interfaz} & \textbf{Conexión en la Pi, numeración BCM}\\\midrule
+Radar LD2410C & UART & TX del radar a GPIO15. Puerto serial0 a 256000 baudios.\\
+Lector RC522 & SPI0.0 & SCK 11, MOSI 10, MISO 9, CE0 8 y reinicio 25.\\
+Joystick KY-023 & I2C y GPIO & ADS1115 en 0x48. SDA 2, SCL 3, ejes A0 y A1. Pulsador 20.\\
+Encoder KY-040 & GPIO & CLK 17, DT 27 y pulsador 22.\\
+\bottomrule\end{tabularx}}\par
+\par\smallskip{\large\bfseries Calibración al iniciar}\par El joystick entrega dos tensiones analógicas. El convertidor ADS1115 las digitaliza y el programa estima el centro con la palanca en reposo. En el registro del 14 de diciembre el centro resultó de 1,486 V en X y 1,481 V en Y. Estos valores describen esa sesión y se vuelven a estimar al iniciar.\par
+\par\smallskip{\large\bfseries Lectura concurrente}\par El integrador asigna tres tareas a un grupo de hilos para RFID, radar y joystick. El encoder comunica los giros y pulsaciones mediante eventos. El coordinador entrega las entradas al adaptador y un trabajador independiente atiende los envíos HTTP. Así, una respuesta de red lenta puede acumular eventos sin bloquear de inmediato la lectura de las demás entradas.\par
+\par\smallskip{\large\bfseries Del giro a la orden}\par Un giro horario aumenta el volumen en cinco puntos hasta el máximo de 100. Un giro antihorario lo reduce hasta cero. El eje vertical del joystick ofrece el mismo ajuste. Ambos pulsadores alternan reproducción y pausa. El retorno de la palanca al centro no cambia la pista.\par
+\medskip{\small\color{teal}\textbf{Observación.} El prototipo se probó con Debian 13 y Python 3.13.5 en la Pi. El entorno utilizado fue venvs/tic. Para repetir la prueba se debe mantener el joystick centrado mientras se calibra.}\par
+\clearpage
+{\small\bfseries\color{teal} 02 B   /   Montaje}\par\medskip{\huge\bfseries Esquema de señales}\par{\large\color{vio} Las etiquetas de la Raspberry corresponden a números BCM. El diagrama muestra las señales de datos y control.}\par\medskip
+\centerline{\includegraphics[width=.95\linewidth]{circuito.pdf}}\par{\small\color{teal}Figura 2. El ADS1115 comparte el bus I2C con la Pi. El pulsador del joystick llega directamente a BCM20.}\par\par\smallskip{\large\bfseries Materiales del prototipo}\par Una Raspberry Pi 3 B+ con microSD y fuente, un módulo de cada tipo representado, cables de conexión, dos tarjetas y un llavero RFID. Se utilizó un notebook con Windows, salida de audio y acceso a la misma red local que la Pi.\par
+\par\smallskip{\large\bfseries Alcance del esquema}\par Se omiten las líneas de alimentación y masa. La figura documenta la asignación lógica del montaje probado. El pin SDA del RC522 funciona como selección SPI, mientras que SDA del ADS1115 lleva datos I2C.\par
+\medskip{\small\color{teal}\textbf{Observación.} En la prueba de arranque el joystick se dejó en reposo. El centro medido fue de 1,486 V en X y 1,481 V en Y. Estas lecturas son propias de esa calibración.}\par
+\clearpage
+{\small\bfseries\color{teal} 03   /   Comunicación}\par\medskip{\huge\bfseries Cómo llega una orden al audio}\par{\large\color{vio} Un evento conserva su identidad durante los reintentos para evitar que una pulsación se ejecute dos veces.}\par\medskip
+\par\smallskip{\large\bfseries Arranque y verificación}\par Iniciar-MotionDJ.bat abre la aplicación PyQt6 y el receptor local del notebook en el puerto 8765. Windows establece una sesión SSH con la Pi y solicita un túnel inverso limitado a la interfaz local. El supervisor comprueba la respuesta de /v1/salud antes de abrir el puente y vuelve a consultarla cada tres segundos.\par
+\begin{center}\resizebox{.98\linewidth}{!}{\colorbox{pale}{\strut\textbf{\color{ink}Evento en la Pi}} \(\longrightarrow\) \colorbox{pale}{\strut\textbf{\color{ink}Cola FIFO}} \(\longrightarrow\) \colorbox{pale}{\strut\textbf{\color{ink}POST /v1/eventos}} \(\longrightarrow\) \colorbox{pale}{\strut\textbf{\color{ink}Controlador Qt}}}\end{center}\par\smallskip{\large\bfseries Contrato de mensajes}\par Cada evento incluye versión, identificador, sesión, origen, tipo, valor, instante y secuencia. El adaptador sustituye el identificador físico RFID por un alias local. Una presentación registrada puede generar el tipo RFID\_PRESENTADO con el valor de perfil correspondiente. La interfaz acepta el evento una vez y comunica la orden al motor de audio.\par
+\par\smallskip{\small\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.235\linewidth}>{\raggedright\arraybackslash}p{.24\linewidth}>{\raggedright\arraybackslash}X@{}}\toprule 
+\textbf{Situación} & \textbf{Comportamiento} & \textbf{Implicación}\\\midrule
+Evento nuevo & HTTP 201, aceptado & El receptor entrega el evento a la aplicación.\\
+Reenvío reconocido & HTTP 200, duplicado & Se evita una segunda acción.\\
+Fallo transitorio & Hasta tres intentos & Se conserva el identificador original.\\
+Cola llena & 128 lugares en memoria & El emisor registra descartes.\\
+\bottomrule\end{tabularx}}\par
+\par\smallskip{\large\bfseries Incidente durante la integración}\par SSH rechazó el reenvío solicitado en el puerto 18765. La prueba manual funcionó con 18766. El lanzador ahora prueba los puertos del 18766 al 18775 si falla el reenvío y espera 30 segundos tras agotar el rango. Un bloqueo de red entre equipos requiere revisar la conectividad de la sala.\par
+\medskip{\small\color{teal}\textbf{Observación.} El acuse HTTP confirma la recepción de la orden. Para comprobar la reproducción se debe verificar además el estado del reproductor y escuchar el audio.}\par
+\clearpage
+{\small\bfseries\color{teal} 04   /   Control}\par\medskip{\huge\bfseries Cuándo pausar y reanudar}\par{\large\color{vio} Dos umbrales y un temporizador reducen las pausas provocadas por movimientos breves.}\par\medskip
+\par\smallskip{\large\bfseries Memoria de la pausa}\par Con las opciones automáticas activadas, el controlador guarda la sesión que produjo una pausa por distancia o ausencia. Solo esa sesión puede reanudar automáticamente la pista. Una acción manual sobre la reproducción o un cambio de perfil o pista cancela la automatización pendiente.\par
+\begin{center}\resizebox{.91\linewidth}{!}{\begin{tikzpicture}
+\foreach \x/\col/\a/\b in {0/teal/0--100 cm/Reanudar,4/vio/101--150 cm/Mantener,8/ink/Más de 150 cm/Pausar tras 3 s}{
+\fill[\col] (\x,0) rectangle +(3.94,1.65);
+\node[white,font=\bfseries] at (\x+1.97,1.10) {\a};
+\node[white,font=\small] at (\x+1.97,.53) {\b};}
+\end{tikzpicture}}\end{center}\par{\small\color{teal}Figura 2. Regla predeterminada de distancia. La franja intermedia evita alternar al cruzar un único límite.}\par
+\par\smallskip{\small\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.235\linewidth}>{\raggedright\arraybackslash}p{.24\linewidth}>{\raggedright\arraybackslash}X@{}}\toprule 
+\textbf{Condición} & \textbf{Estado previo} & \textbf{Decisión}\\\midrule
+Más de 150 cm & Reproduciendo & Iniciar una espera de 3 s. Si la distancia continúa por encima del límite, pausar.\\
+De 101 a 150 cm & Cualquier estado & Cancelar la cuenta y mantener el estado de reproducción.\\
+100 cm o menos & Pausa automática & Reanudar si coincide la sesión y la opción sigue activa.\\
+Ausencia confirmada & Reproduciendo & Pausar de inmediato si la función está activa.\\
+Error UART & Cualquier estado & Cancelar la acción pendiente y señalar el fallo.\\
+\bottomrule\end{tabularx}}\par
+\par\smallskip{\large\bfseries Ejemplo de comportamiento}\par Si el radar pasa de 90 a 165 cm y vuelve a 130 cm en dos segundos, la pista sigue sonando. Si permanece en 165 cm durante tres segundos, se pausa. Volver a 130 cm conserva la pausa. Al llegar a 95 cm, la pista se reanuda. Es un ejemplo de la lógica, no una medición de latencia.\par
+\medskip{\small\color{teal}\textbf{Observación.} El límite de pausa se puede ajustar entre 60 y 600 cm. El umbral de retorno queda 50 cm por debajo. El temporizador usa la última medida recibida hasta que llega una actualización o se detecta un fallo.}\par
+\clearpage
+{\small\bfseries\color{teal} 05   /   Procesamiento de audio}\par\medskip{\huge\bfseries Cómo se elige una sugerencia}\par{\large\color{vio} La versión evaluada ordena canciones por su parecido acústico con los favoritos del perfil activo.}\par\medskip
+\par\smallskip{\large\bfseries Datos por perfil}\par El llavero y las dos tarjetas corresponden a tres alias distintos. El notebook guarda los favoritos y el historial por separado. Un avance en la reproducción cuenta una escucha por carga de pista. Una pausa y su posterior reanudación no duplican el conteo. El recomendador actual utiliza favoritos y vectores espectrales. El historial queda disponible para futuras mejoras.\par
+\par\smallskip{\large\bfseries Representación de una pista}\par El análisis procesa audio a 16 000 muestras por segundo. Aplica una ventana Hann de 1024 muestras y avanza 640 muestras entre ventanas. Cada bloque abarca 64 ms y el avance equivale a 40 ms. La transformada rápida de Fourier permite agrupar magnitudes en bandas. Se toma el máximo por banda y se calcula su media cuadrática sobre un máximo de 1500 ventanas, cerca del primer minuto.\par
+\[ c=\frac{\sum_{j\in F}v_j}{\|\sum_{j\in F}v_j\|_2},\qquad s(i)=v_i^{\mathsf{T}} c,\quad i\notin F .\]Cada vector de pista se normaliza. El centro del perfil es el promedio normalizado de sus favoritos válidos. El producto escalar con cada candidata representa la similitud coseno.\par
+\par\smallskip{\large\bfseries Ejemplo calculado con dos bandas}\par Supongamos un centro de perfil (0,8; 0,6). Para la candidata A con vector (1; 0), el puntaje es 0,8. Para B con vector (0; 1), resulta 0,6. La lista coloca A primero. Es un ejemplo numérico simplificado que permite comprobar el orden a mano.\par
+\par\smallskip{\large\bfseries Alcance de la recomendación}\par El programa excluye las canciones favoritas y los vectores vacíos. Si faltan favoritos válidos, la interfaz invita a marcar una canción. Con tres canciones y una favorita quedan como máximo dos candidatas. Esta biblioteca permite ensayar el flujo, pero resulta insuficiente para estimar la calidad de las sugerencias entre géneros.\par
+\medskip{\small\color{teal}\textbf{Observación.} Para ti ordena por similitud de contenido. AutoMix utiliza el tempo para elegir la próxima pista. Los cálculos son reproducibles y no requieren entrenar un modelo con datos de usuarios.}\par
+\clearpage
+{\small\bfseries\color{teal} 05 B   /   Implementación}\par\medskip{\huge\bfseries De la interfaz a la mezcla}\par{\large\color{vio} La aplicación reproduce archivos locales. La red transporta los eventos físicos y el notebook genera la señal estéreo.}\par\medskip
+\par\smallskip{\large\bfseries Controles de PyQt6}\par En windows/interfaz.py, los botones QPushButton controlan la reproducción y los favoritos. Los deslizadores QSlider permiten buscar una posición y cambiar el volumen. QComboBox selecciona el perfil y el tipo de fundido. Las casillas QCheckBox activan AutoMix y las reglas de presencia.\par
+\par\smallskip{\large\bfseries Adquisición y procesamiento}\par En la Pi, gpiozero y lgpio gestionan entradas digitales, pyserial lee el radar y la biblioteca de Adafruit accede al ADS1115. El lector RFID usa SPI. En Windows, FFmpeg decodifica archivos y NumPy procesa las muestras. La salida principal usa miniaudio a 44,1 kHz.\par
+\par\smallskip{\large\bfseries Dos pistas en memoria}\par El módulo automix.py elige una candidata según el tempo estimado por autocorrelación en bpm.py. También considera tempos dobles y mitades. La decodificación en segundo plano prepara la pista entrante mientras se escucha la saliente.\par
+\begin{center}\resizebox{.98\linewidth}{!}{\colorbox{pale}{\strut\textbf{\color{ink}Elegir pista}} \(\longrightarrow\) \colorbox{pale}{\strut\textbf{\color{ink}Precargar}} \(\longrightarrow\) \colorbox{pale}{\strut\textbf{\color{ink}Cruzar señales}} \(\longrightarrow\) \colorbox{pale}{\strut\textbf{\color{ink}Cambiar deck}}}\end{center}\par\smallskip{\large\bfseries Fundido de potencia constante}\par En motor\_musical.py, para un avance t entre cero y uno, las ganancias siguen el coseno y el seno de un ángulo que crece de 0 a 90 grados. A mitad del cruce cada ganancia vale aproximadamente 0,707. La suma de sus cuadrados vale uno, aunque el volumen percibido también depende del material musical.\par
+\par\smallskip{\large\bfseries Duración y control}\par El modo inteligente de mezcla.py busca aproximar los golpes cerca del centro con 2, 4 u 8 pulsos. Si el análisis es insuficiente, usa 3 s. Una pausa congela ambas pistas. Un salto manual termina el cruce.\par
+\medskip{\small\color{teal}\textbf{Observación.} La mezcla evita entradas débiles y suaviza picos a partir de 0,94. Conserva la velocidad original de cada pista. La alineación central no garantiza sincronía durante todo el cruce.}\par
+\clearpage
+{\small\bfseries\color{teal} 06   /   Validación}\par\medskip{\huge\bfseries Qué comprobamos}\par{\large\color{vio} Los ensayos físicos verifican la interacción. Las pruebas de escritorio cubren reglas y casos de fallo reproducibles.}\par\medskip
+\par\smallskip{\small\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.235\linewidth}>{\raggedright\arraybackslash}p{.24\linewidth}>{\raggedright\arraybackslash}X@{}}\toprule 
+\textbf{Prueba} & \textbf{Procedimiento} & \textbf{Resultado observado}\\\midrule
+Entradas & Girar, pulsar y mover la palanca. & Se registraron ambos sentidos, cuatro direcciones y pulsaciones.\\
+Presencia & Alejarse y volver con la música activa. & El equipo confirmó la pausa y la reanudación.\\
+Perfiles & Alternar un llavero y dos tarjetas. & Se distinguieron tres perfiles y se conservaron favoritos independientes.\\
+Inicio & Cerrar el modo manual y abrir el lanzador. & El equipo confirmó el arranque con sensores físicos.\\
+Escritorio & Ejecutar las dos suites del proyecto. & 69 pruebas generales y 18 de interfaz aprobadas.\\
+\bottomrule\end{tabularx}}\par
+\par\smallskip{\large\bfseries Evidencia de una sesión}\par El 14 de diciembre la terminal registró el comienzo de la calibración a las 14:26:07,277 y su término a las 14:26:08,830. La diferencia fue de 1,553 s. Después aparecieron una lectura RFID, las cuatro direcciones, giros en ambos sentidos y las dos pulsaciones. El intervalo corresponde a la calibración local y no mide el tiempo de respuesta entre equipos.\par
+\par\smallskip{\large\bfseries Pruebas reproducibles en Windows}\par Desde la raíz del proyecto, con el entorno gráfico activo, los comandos siguientes ejecutan las pruebas generales y las de interfaz. La segunda suite incluye ensayos con audio silenciado y solicitudes HTTP locales.\par
+\begin{verbatim}
+python -B -m unittest discover -s pruebas -v
+python -B -m windows.prueba_gui
+\end{verbatim}
+\medskip{\small\color{teal}\textbf{Observación.} Las 87 pruebas aprobadas representan casos de software. La prueba física fue funcional y cualitativa. Faltan series repetidas para estimar latencia, frecuencia de falsas pausas y pérdidas de eventos.}\par
+\clearpage
+{\small\bfseries\color{teal} 06 B   /   Evaluación}\par\medskip{\huge\bfseries Continuidad entre canciones}\par{\large\color{vio} Distinguimos el efecto audible, la elección de la próxima pista y el comportamiento ante fallos del enlace.}\par\medskip
+\par\smallskip{\large\bfseries Ensayo con música local}\par Se cargaron cinco MP3 y se comprobó la selección automática con el volumen silenciado. Al disponer de varias pistas importadas, el motor eligió entre ellas y dejó fuera las pistas de ensayo. En dos de cinco pares hubo pulso detectable en ambos extremos. El resto necesitó la transición de respaldo.\par
+\par\smallskip{\large\bfseries Problema observado}\par En algunas transiciones se percibía una pausa aun cuando el reproductor ya había iniciado la segunda canción. Una entrada muy débil podía coincidir con el descenso del volumen de la pista saliente.\par
+\par\smallskip{\large\bfseries Corrección aplicada}\par El motor examina hasta 12 s de cada extremo. En modo inteligente puede adelantar el inicio hasta 3,7 s adicionales para alcanzar una entrada sostenida. El ajuste se aplica a la reproducción y deja intactos los archivos.\par
+\par\smallskip{\small\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.235\linewidth}>{\raggedright\arraybackslash}p{.24\linewidth}>{\raggedright\arraybackslash}X@{}}\toprule 
+\textbf{Comprobación} & \textbf{Evidencia} & \textbf{Límite}\\\midrule
+Continuidad & En la escucha del equipo desaparecieron los silencios. & La calidad de cada combinación depende del ritmo y la entrada vocal.\\
+Sensores & El equipo confirmó el control físico durante las pruebas. & Falta repetir el recorrido completo con la versión final en la sala.\\
+Conexión & La consulta de salud respondió tras conectar ambos equipos a la misma red. & Un corte real y la recuperación posterior requieren otro ensayo.\\
+\bottomrule\end{tabularx}}\par
+\par\smallskip{\large\bfseries Interpretación}\par Una transición continua puede resultar poco musical si se superponen dos voces. Para evaluar esta diferencia conviene repetir los mismos pares con fundido fijo e inteligente, igualar el volumen y registrar por separado los cortes, los picos y la preferencia de cada oyente.\par
+\medskip{\small\color{teal}\textbf{Observación.} Las pruebas automáticas verifican reglas de software. La valoración auditiva corresponde al equipo y no mide la preferencia de una población.}\par
+\clearpage
+{\small\bfseries\color{teal} 07   /   Discusión y cierre}\par\medskip{\huge\bfseries Conclusiones y próximos ensayos}\par{\large\color{vio} El prototipo permite controlar música compartida y recuperar preferencias personales sin operar el computador en cada cambio.}\par\medskip
+\par\smallskip{\large\bfseries Conclusiones}\par La integración funcionó porque el sistema separa la selección de perfil, la captura física y las decisiones del reproductor. El margen de 50 cm y la memoria de la causa de pausa permiten que la automatización respete la intención de quien escucha. La resolución del conflicto de puerto permitió iniciar el conjunto desde Windows con un solo lanzador.\par
+\par\smallskip{\large\bfseries Riesgos pendientes}\par El arranque depende de la dirección de la Pi y de que la red permita comunicación entre clientes. Durante una interrupción, el estado mostrado puede corresponder al último evento recibido. La cola es volátil y la aplicación no garantiza recuperar cada orden tras una caída.\par
+\par\smallskip{\small\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.235\linewidth}>{\raggedright\arraybackslash}p{.24\linewidth}>{\raggedright\arraybackslash}X@{}}\toprule 
+\textbf{Ensayo propuesto} & \textbf{Qué registrar} & \textbf{Criterio de aceptación}\\\midrule
+Interrumpir el WiFi & Tiempo de reconexión y procesos activos. & Recuperar el control con un único puente y sin doble acción.\\
+Pausa manual & Diez ciclos de alejamiento y regreso. & Ninguna reanudación tras una pausa manual.\\
+Biblioteca ampliada & Favoritos y orden de sugerencias por perfil. & Excluir favoritos y reproducir el orden calculado.\\
+\bottomrule\end{tabularx}}\par
+\par\smallskip{\large\bfseries Fuentes del proyecto}\par El análisis corresponde a la rama feature/integracion-automix del repositorio Proyecto-final. Las rutas siguientes permiten contrastar las decisiones técnicas con el código evaluado.\par
+{\small 1. Captura y transporte en raspberry/integrador.py, raspberry/emisor.py y comun/protocolo.py.\par 2. Lógica del reproductor en windows/controlador.py, windows/interfaz.py y windows/biblioteca.py.\par 3. Audio y arranque en windows/analisis.py, windows/enlace.py y windows/sesion\_pi.py.\par 4. Registros del equipo del 14 de diciembre y rúbricas de presentación y prototipo facilitadas por la asignatura.\par}
+\href{https://github.com/tecaysebastian-dotcom/Proyecto-final}{Repositorio del proyecto en GitHub}\par
+\end{document}

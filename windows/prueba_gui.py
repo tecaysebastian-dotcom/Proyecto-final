@@ -371,6 +371,93 @@ class Ensayo(unittest.TestCase):
 
 @unittest.skipUnless(gui.MOTOR == "PyQt6", "Requiere el motor Qt Multimedia")
 class IntegracionWindows(unittest.TestCase):
+    def test_fin_de_pista_sin_automix(self):
+        import time
+        app = gui.W.QApplication.instance() or gui.W.QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            u = gui.Principal(None, tmp)
+            try:
+                self.assertIsNotNone(u.dj, u.aviso.text())
+                self.assertFalse(u.automix.isChecked())
+                u.volumen.setValue(0)
+                u.alternar()
+                u.audio.mover(31800)
+                limite = time.monotonic() + 4
+                while u.indice == 0 and time.monotonic() < limite:
+                    app.processEvents()
+                    time.sleep(.01)
+                self.assertEqual(u.indice, 1)
+                self.assertTrue(u.audio.estado()[0])
+                self.assertEqual(u.audio.deck_activo, "A")
+            finally:
+                u.close()
+                app.processEvents()
+
+    def test_mezcla_y_radar_por_http(self):
+        import time
+        from windows.simulador import enviar
+
+        app = gui.W.QApplication.instance() or gui.W.QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            u = gui.Principal(0, tmp)
+            try:
+                self.assertIsNotNone(u.dj, u.aviso.text())
+                u.volumen.setValue(0)
+                u.show()
+
+                def esperar(condicion):
+                    limite = time.monotonic() + 7
+                    while not condicion():
+                        app.processEvents()
+                        if time.monotonic() > limite:
+                            self.fail(f"{u.estado_dj.text()} / {u.aviso.text()}")
+                        time.sleep(0.01)
+
+                def evento(n, origen, tipo, valor=None):
+                    e = gui.crear(u.sesion, n, origen, tipo, valor)
+                    self.assertEqual(enviar(e, u.servidor.server_port), "aceptado")
+                    esperar(lambda: u.total == n)
+
+                esperar(lambda: len(u.bpms) == 3)
+                self.assertTrue(u.controles_dj.isVisible())
+                evento(1, "rfid", "RFID_PRESENTADO", "perfil-sebastian")
+                u.marcar()
+                u.automix.setChecked(True)
+                u.alternar()
+                esperar(lambda: u.audio.estado()[1] > 100)
+                u.audio.mover(29600)
+                esperar(lambda: u.audio.deck_activo == "B")
+                self.assertEqual(u.indice, 2)
+                self.assertEqual(u.titulo.toolTip(), "Eclipse")
+                esperar(lambda: u.registrada)
+                evento(2, "radar", "PRESENCIA_PERDIDA")
+                motor = u.audio.motor
+                self.assertTrue(motor.get_engine_snapshot()["fade_activo"])
+                pausa = motor.get_engine_snapshot()
+                time.sleep(.12)
+                self.assertEqual(pausa, motor.get_engine_snapshot())
+                evento(3, "radar", "PRESENCIA_DETECTADA", 75)
+                esperar(lambda: not motor.get_engine_snapshot()["fade_activo"])
+                esperar(u.mezclar.isEnabled)
+                u.automix.setChecked(False)
+                u.duracion_fade.setCurrentIndex(0)
+                u.mezclar.click()
+                esperar(lambda: u.audio.deck_activo == "A")
+                self.assertEqual(u.indice, 1)
+                evento(4, "encoder", "PULSACION")
+                evento(5, "radar", "PRESENCIA_DETECTADA", 70)
+                self.assertFalse(u.audio.estado()[0])
+                evento(6, "joystick", "JOYSTICK_DIRECCION", "DERECHA")
+                self.assertFalse(motor.get_engine_snapshot()["fade_activo"])
+                self.assertEqual(u.indice, 2)
+                evento(7, "rfid", "RFID_PRESENTADO", "perfil-javi")
+                self.assertFalse(u.favoritos["perfil-javi"])
+                self.assertIn(u.pistas[0], u.favoritos["perfil-sebastian"])
+                self.assertEqual(u.historial["perfil-sebastian"][u.pistas[2]], 1)
+            finally:
+                u.close()
+                app.processEvents()
+
     def test_receptor_audio_y_cierre(self):
         import subprocess
         import time
@@ -379,7 +466,7 @@ class IntegracionWindows(unittest.TestCase):
 
         app = gui.W.QApplication.instance() or gui.W.QApplication([])
         with tempfile.TemporaryDirectory() as tmp:
-            u = gui.Principal(0, tmp)
+            u = gui.Principal(0, tmp, clasico=True)
             self.addCleanup(app.processEvents)
 
             def esperar(condicion):

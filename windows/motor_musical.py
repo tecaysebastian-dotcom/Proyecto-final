@@ -14,6 +14,25 @@ SAMPLE_RATE = 44100  # Frecuencia estándar (44.1 kHz)
 CHANNELS = 2         # Estéreo (izquierda y derecha)
 
 
+def decodificar_pista(ruta):
+    """Abrir nombres Unicode con Python. FFmpeg cubre AAC/M4A y otros formatos."""
+    import miniaudio
+    from windows.analisis import decodificar
+
+    ruta = Path(ruta)
+    if not ruta.is_file():
+        raise FileNotFoundError(ruta)
+    try:
+        audio = miniaudio.decode(ruta.read_bytes(), output_format=miniaudio.SampleFormat.FLOAT32,
+                                 nchannels=CHANNELS, sample_rate=SAMPLE_RATE)
+        datos = np.frombuffer(audio.samples, dtype=np.float32)
+    except miniaudio.DecodeError:
+        datos = decodificar(ruta, None, SAMPLE_RATE, CHANNELS).astype(np.float32) / 32768
+    if not datos.size:
+        raise ValueError("La pista está vacía.")
+    return datos.reshape(-1, CHANNELS)
+
+
 class DeckState(str, Enum):
     EMPTY = "EMPTY"
     STOPPED = "STOPPED"
@@ -45,17 +64,7 @@ class Deck:
     def load(self, file_path: str | Path, samples: np.ndarray | None = None) -> TrackInfo:
         ruta = Path(file_path)
         if samples is None:
-            if not ruta.is_file():
-                raise FileNotFoundError(f"No existe el archivo de audio: {ruta}")
-            import miniaudio
-
-            decodificado = miniaudio.decode_file(
-                str(ruta),
-                output_format=miniaudio.SampleFormat.FLOAT32,
-                nchannels=CHANNELS,
-                sample_rate=SAMPLE_RATE,
-            )
-            datos = np.array(decodificado.samples, dtype=np.float32).reshape(-1, CHANNELS)
+            datos = decodificar_pista(ruta)
         else:
             datos = np.asarray(samples, dtype=np.float32).reshape(-1, CHANNELS)
 
@@ -235,7 +244,12 @@ class MotorMusical:
         )
         generador = self._flujo_audio()
         next(generador)
-        self._device.start(generador)
+        try:
+            self._device.start(generador)
+        except Exception:
+            self._device.close()
+            self._device = None
+            raise
 
     def _flujo_audio(self):
         frames_pedidos = yield b""
@@ -251,14 +265,16 @@ class MotorMusical:
 
     def mix_frames(self, num_frames: int) -> np.ndarray:
         """Mezcla Deck A y Deck B aplicando crossfader y volumen maestro."""
-        bloque_a, fin_a = self.deck_a._read_frames_con_fin(num_frames)
-        bloque_b, fin_b = self.deck_b._read_frames_con_fin(num_frames)
 
         pausar_deck = None
         fade_terminado_hacia = None
 
         with self._mix_lock:
-            if self._fade_activo:
+            avanza = self._fade_activo and self._decks[self._fade_deck_destino].state == DeckState.PLAYING
+            bloque_a, fin_a = self.deck_a._read_frames_con_fin(num_frames)
+            bloque_b, fin_b = self.deck_b._read_frames_con_fin(num_frames)
+            if avanza:
+                inicio = self._fade_frames_actuales
                 self._fade_frames_actuales += num_frames
                 progreso = min(1.0, self._fade_frames_actuales / max(1, self._fade_frames_totales))
                 self._crossfader = self._fade_origen + (self._fade_destino - self._fade_origen) * progreso
@@ -267,14 +283,21 @@ class MotorMusical:
                     self._crossfader = self._fade_destino
                     fade_terminado_hacia = self._fade_deck_destino
                     if self._fade_pausar_saliente:
-                        pausar_deck = self._fade_deck_saliente
-
-            ganancia_a, ganancia_b = self._ganancias_crossfade(self._crossfader)
+                        saliente = self._decks[self._fade_deck_saliente]
+                        if saliente.state == DeckState.PLAYING:
+                            pausar_deck = saliente.deck_id
+                            saliente.pause()
+                # Una ganancia por muestra evita escalones audibles entre bloques.
+                paso = (inicio + np.arange(1, num_frames + 1, dtype=np.float32))[:, None]
+                fraccion = np.minimum(paso / max(1, self._fade_frames_totales), 1)
+                angulo = (1 + self._fade_origen + fraccion * (self._fade_destino - self._fade_origen)) * (math.pi / 4)
+                ganancia_a, ganancia_b = np.cos(angulo), np.sin(angulo)
+            else:
+                ganancia_a, ganancia_b = self._ganancias_crossfade(self._crossfader)
             master = self._master_volume
 
         # Notificaciones siempre fuera del lock de mezcla
         if pausar_deck is not None:
-            self._decks[pausar_deck].pause()
             self._emitir("state_changed", pausar_deck, DeckState.PAUSED)
 
         if fade_terminado_hacia is not None:
@@ -288,6 +311,14 @@ class MotorMusical:
             self._emitir("track_ended", "B")
 
         mezcla = (bloque_a * ganancia_a + bloque_b * ganancia_b) * master
+        if avanza:
+            # Rodilla suave en los picos del solapamiento. Mantener el balance estéreo.
+            pico = np.maximum(np.abs(mezcla[:, 0]), np.abs(mezcla[:, 1]))
+            altos = pico > .94
+            if altos.any():
+                nivel = pico[altos]
+                limitado = .94 + .059 * np.tanh((nivel - .94) / .059)
+                mezcla[altos] *= (limitado / nivel)[:, None]
         return np.clip(mezcla, -1.0, 1.0).astype(np.float32)
 
     # --- Control por Deck ---
@@ -404,58 +435,82 @@ class MotorMusical:
 
 
 class AdaptadorReproductor:
-    """
-    Puente compatible con la interfaz actual de windows/interfaz.py (5 métodos),
-    pero respaldado por MotorMusical (2 decks + crossfade) sin importar PyQt6.
-    """
+    """Una sola pista visible. El hilo de Qt dirige los dos decks y el fin de pista."""
 
-    def __init__(self, padre=None, error=None, fin=None, salida_audio: bool = True):
+    def __init__(self, padre=None, error=None, fin=None, salida_audio=True):
+        from windows.automix import AutoMix
         self.motor = MotorMusical(salida_audio=salida_audio)
-        self.deck_activo = "A"
-        self._on_error = error
+        self.automatico = AutoMix(self.motor)
         self._on_fin = fin
+        self._tocando = False
 
-        if self._on_error:
-            self.motor.subscribe("error", self._on_error)
-        if self._on_fin:
-            self.motor.subscribe("track_ended", self._manejar_fin)
+    @property
+    def deck_activo(self):
+        return self.automatico.deck_activo
 
-    def _manejar_fin(self, deck_id: str) -> None:
-        if deck_id == self.deck_activo and self._on_fin:
-            self._on_fin()
+    @property
+    def otro(self):
+        return "B" if self.deck_activo == "A" else "A"
 
-    def cargar(self, ruta) -> None:
-        """Carga en el deck activo (comportamiento clásico compatible con interfaz.py)."""
-        self.motor.stop(self.deck_activo)
-        self.motor.load_track(ruta, deck_id=self.deck_activo)
+    def _solo_activo(self):
+        self.motor.set_crossfader(-1 if self.deck_activo == "A" else 1)
+        self.motor.stop(self.otro)
 
-    def cargar_con_crossfade(self, ruta, duracion_sec: float = 3.0) -> str:
-        """Carga la pista en el deck libre, la reproduce y hace crossfade suave."""
-        siguiente = "B" if self.deck_activo == "A" else "A"
-        self.motor.load_track(ruta, deck_id=siguiente)
-        self.motor.play(siguiente)
-        self.deck_activo = siguiente
-        self.motor.trigger_crossfade(siguiente, duration_sec=duracion_sec, pause_outgoing=True)
-        return siguiente
+    def cargar(self, ruta):
+        datos = decodificar_pista(ruta)
+        with self.motor._mix_lock:
+            self._solo_activo()
+            self.motor.load_track(ruta, self.deck_activo, datos)
+            self.automatico.reiniciar()
+            self._tocando = False
 
-    def volumen(self, valor: int) -> None:
-        """Acepta 0..100 igual que el slider de interfaz.py."""
-        self.motor.set_master_volume(valor / 100.0)
+    def muestras_activas(self):
+        # Las cargas sustituyen el arreglo. El trabajador conserva una vista de solo lectura.
+        with self.motor._mix_lock:
+            datos = self.motor._get_deck(self.deck_activo)._samples.view()
+            datos.flags.writeable = False
+            return datos
 
-    def mover(self, ms: int) -> None:
-        self.motor.seek(ms / 1000.0, deck_id=self.deck_activo)
+    def cargar_con_crossfade(self, ruta, duracion_sec=3.0, datos=None, entrada=0.0):
+        if datos is None:
+            datos = decodificar_pista(ruta)
+        with self.motor._mix_lock:
+            self._solo_activo()
+            self.automatico.transicion(Path(ruta), duracion_sec, datos, entrada)
+            self._tocando = True
+        return self.deck_activo
 
-    def estado(self) -> tuple[bool, int, int]:
-        activo = self.motor.get_state(self.deck_activo) == DeckState.PLAYING
-        pos_ms = int(self.motor.get_position(self.deck_activo) * 1000)
-        dur_ms = int(self.motor.get_duration(self.deck_activo) * 1000)
-        return activo, pos_ms, dur_ms
+    def volumen(self, valor):
+        self.motor.set_master_volume(valor / 100)
 
-    def tocar(self, activar: bool) -> None:
-        if activar:
-            self.motor.play(self.deck_activo)
-        else:
-            self.motor.pause(self.deck_activo)
+    def mover(self, ms):
+        with self.motor._mix_lock:
+            self._solo_activo()
+            self.motor.seek(ms / 1000, self.deck_activo)
 
-    def cerrar(self) -> None:
+    def estado(self):
+        d = self.motor._get_deck(self.deck_activo).snapshot()
+        return (d["state"] == DeckState.PLAYING.value,
+                int(d["position_sec"] * 1000), int(d["duration_sec"] * 1000))
+
+    def comprobar_fin(self):
+        # El callback de audio nunca invoca widgets ni temporizadores Qt.
+        if self._tocando and self.motor.get_state(self.deck_activo) == DeckState.STOPPED:
+            self._tocando = False
+            if self._on_fin:
+                self._on_fin()
+
+    def tocar(self, activar):
+        with self.motor._mix_lock:
+            if activar:
+                self.motor.play(self.deck_activo)
+                if self.motor._fade_activo and self.motor.get_state(self.otro) == DeckState.PAUSED:
+                    self.motor.play(self.otro)
+            else:
+                self.motor.pause(self.deck_activo)
+                self.motor.pause(self.otro)
+            self._tocando = activar
+
+    def cerrar(self):
+        self.automatico.detener()
         self.motor.shutdown()
