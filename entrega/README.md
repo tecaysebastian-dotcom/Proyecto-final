@@ -2,6 +2,13 @@
 
 Sebastián Tecay · Javier Espinoza · Ignacio Aguilar
 
+## Documentos del equipo
+
+- [Informe técnico · PDF](Informe-MotionDJ.pdf)
+- [Presentación · PDF](MotionDJ-Final.pdf)
+
+Los documentos recogen las 87 pruebas de la revisión inicial. La versión publicada añade una prueba de interfaz que verifica los cuatro perfiles disponibles al abrir una biblioteca anterior. En total pasaron 69 pruebas generales y 19 de interfaz.
+
 ## Prototipo
 
 - [Código, instalación y prueba en Windows](../README.md)
@@ -10,6 +17,6 @@ Sebastián Tecay · Javier Espinoza · Ignacio Aguilar
 - [Esquema de señales y asignación BCM](../docs/circuito.pdf)
 - [Diagrama funcional de los eventos](../docs/logica.pdf)
 
-## Documentos y demostración
+## Demostración
 
-El informe, la presentación y el enlace al video de la demostración física están pendientes de incorporación.
+El enlace al video de la demostración física está pendiente de incorporación.

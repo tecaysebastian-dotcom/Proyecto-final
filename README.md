@@ -6,6 +6,8 @@ Sebastián Tecay · Javier Espinoza · Ignacio Aguilar
 
 MotionDJ AI permite controlar un reproductor de música local desde una mesa con sensores. Una tarjeta recupera los favoritos de cada persona. Al alejarse, el radar puede pausar la música. Al volver, el sistema recuerda si la pausa fue automática o si alguien decidió detener la canción.
 
+**[Informe técnico](entrega/Informe-MotionDJ.pdf) · [Presentación](entrega/MotionDJ-Final.pdf)**
+
 [Material de evaluación](entrega/README.md) · [Montaje y conexión](docs/montaje.md) · [Esquema de señales](docs/circuito.pdf) · [Flujo de eventos](docs/logica.pdf)
 
 ![MotionDJ AI en Windows con la pista Órbita, el perfil Sebastián y AutoMix](docs/reproductor-windows.png)
