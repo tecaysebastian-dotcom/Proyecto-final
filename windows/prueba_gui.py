@@ -116,7 +116,7 @@ class Ensayo(unittest.TestCase):
         self.assertEqual(u.total, 16)
         self.assertEqual(u.indice, 0)
         self.assertEqual(u.audio.vol, 35)
-        self.assertEqual(u.perfil, "perfil-demo")
+        self.assertEqual(u.perfil, "perfil-sebastian")
         self.assertFalse(u.audio.activo)
 
     def test_http_en_memoria(self):
@@ -196,10 +196,32 @@ class Ensayo(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(u.volumen.value(), 40)
 
+    def test_solo_cuatro_perfiles_con_biblioteca_antigua(self):
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(gui, "Audio", Motor):
+            carpeta = Path(tmp)
+            gui.biblioteca.guardar(carpeta, [], "perfil-sol", {"perfil-sol": set()}, {})
+            u = gui.Principal(None, tmp)
+            try:
+                nombres = ["Invitado", "Sebastián", "Javi", "Wenako"]
+                self.assertEqual(u.perfil, "Invitado")
+                self.assertEqual([u.tarjetas.itemText(i) for i in range(u.tarjetas.count())],
+                                 nombres[1:])
+                u.cambiar_perfil("perfil-wanako")
+                u.cambiar_perfil("perfil-demo")
+                u.red(gui.crear(u.sesion, 1, "rfid", "RFID_PRESENTADO", "perfil-sol"))
+                self.assertEqual(u.usuario.currentText(), "Wenako")
+                self.assertEqual([u.usuario.itemText(i) for i in range(u.usuario.count())],
+                                 nombres)
+            finally:
+                u.close()
+            self.assertIn("perfil-sol", gui.biblioteca.leer(carpeta)["perfiles"])
+
     def test_perfiles_rfid_http_y_reinicio(self):
         from windows.simulador import enviar
         perfiles = [("perfil-sebastian", "Sebastián"), ("perfil-javi", "Javi"),
-                    ("perfil-wanako", "Wanako")]
+                    ("perfil-wanako", "Wenako")]
         with tempfile.TemporaryDirectory() as tmp, patch.object(gui, "Audio", Motor):
             u = gui.Principal(0, tmp)
             try:
@@ -279,7 +301,7 @@ class Ensayo(unittest.TestCase):
         u.marcar()
         u.solo.setChecked(True)
         self.assertEqual(u.lista.count(), 1)
-        u.aplicar(gui.crear(u.sesion, 101, "rfid", "RFID_PRESENTADO", "perfil-otro"), "DEMO")
+        u.aplicar(gui.crear(u.sesion, 101, "rfid", "RFID_PRESENTADO", "perfil-wanako"), "DEMO")
         self.assertEqual(u.lista.count(), 0)
         u.solo.setChecked(False)
         self.assertEqual(u.lista.count(), 3)
@@ -292,8 +314,8 @@ class Ensayo(unittest.TestCase):
         self.assertEqual(u.volumen.value(), 55)
         u.distancia.setValue(224)
         self.assertEqual(u.radar.text(), "224 cm")
-        u.virtual("rfid", "RFID_PRESENTADO", "perfil-sol")
-        self.assertEqual(u.usuario.currentText(), "perfil-sol")
+        u.virtual("rfid", "RFID_PRESENTADO", "perfil-javi")
+        self.assertEqual(u.usuario.currentText(), "Javi")
         u.simular(11)
         self.assertEqual(u.indice, 1)
         u.simular(10)
@@ -333,11 +355,11 @@ class Ensayo(unittest.TestCase):
                     gui.W.QFileDialog, "getOpenFileNames", return_value=([str(track)], "")
                 ):
                     u.importar()
-                u.cambiar_perfil("perfil-luna")
+                u.cambiar_perfil("perfil-javi")
                 u.marcar()
                 u.cambiar_perfil("Invitado")
                 self.assertFalse(u.fav.isChecked())
-                u.cambiar_perfil("perfil-luna")
+                u.cambiar_perfil("perfil-javi")
                 u.alternar()
                 limite = time.monotonic() + 5
                 while time.monotonic() < limite and (not u.recomendadas or len(u.vectores) < 4):
@@ -358,7 +380,7 @@ class Ensayo(unittest.TestCase):
                 u.close()
             v = gui.Principal(None, tmp, True)
             try:
-                self.assertEqual(v.perfil, "perfil-luna")
+                self.assertEqual(v.perfil, "perfil-javi")
                 self.assertIn(track, v.pistas)
                 self.assertIn(track, v.favoritos[v.perfil])
                 v.cargar(3, False)

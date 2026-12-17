@@ -12,7 +12,7 @@ PERFILES = {
     "Invitado": ("Invitado", "#bac3d5"),
     "perfil-sebastian": ("Sebastián", "#ff727d"),
     "perfil-javi": ("Javi", "#c098ff"),
-    "perfil-wanako": ("Wanako", "#70b4ff"),
+    "perfil-wanako": ("Wenako", "#70b4ff"),
 }
 
 

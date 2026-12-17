@@ -238,11 +238,14 @@ class Principal(W.QWidget):
         # Preservar datos de versiones anteriores sin activarlos en el reproductor.
         self.reserva = {k: datos[k] for k in ("listas", "activas", "fichas") if k in datos}
         self.perfil = datos.get("perfil", "Invitado")
+        if self.perfil not in biblioteca.PERFILES:
+            self.perfil = "Invitado"
+        # Conservamos las preferencias antiguas sin ofrecer esos perfiles en la interfaz.
         self.favoritos = {k: set(map(Path, v)) for k, v in datos.get("perfiles", {}).items()}
         self.historial = {k: {Path(p): n for p, n in v.items()}
                           for k, v in datos.get("historial", {}).items()}
         self.registrada = False
-        for nombre in (*biblioteca.PERFILES, "perfil-demo", "perfil-luna", "perfil-sol", self.perfil):
+        for nombre in biblioteca.PERFILES:
             self.favoritos.setdefault(nombre, set())
         self.ensayo = ensayo
         self.vectores = {}
@@ -471,7 +474,7 @@ class Principal(W.QWidget):
         grupo.setSpacing(30)
         grupo.setStretch(1, 1)
         self.usuario = W.QComboBox()
-        for alias in dict.fromkeys([*biblioteca.PERFILES, *self.favoritos]):
+        for alias in biblioteca.PERFILES:
             self.usuario.addItem(biblioteca.identidad(alias)[0], alias)
         self.usuario.setMinimumWidth(146)
         self.usuario.currentIndexChanged.connect(lambda _: self.cambiar_perfil(self.usuario.currentData()))
@@ -640,7 +643,7 @@ class Principal(W.QWidget):
             bloques.append(w)
         tarjeta, radar, encoder, joy = [w.layout() for w in bloques]
         self.tarjetas = W.QComboBox()
-        for alias in (*biblioteca.PERFILES, "perfil-demo", "perfil-luna", "perfil-sol"):
+        for alias in biblioteca.PERFILES:
             if alias != "Invitado":
                 self.tarjetas.addItem(biblioteca.identidad(alias)[0], alias)
         tarjeta.addWidget(self.tarjetas)
@@ -797,6 +800,8 @@ class Principal(W.QWidget):
             self.cargar(self.pistas.index(Path(archivos[0])), False)
 
     def cambiar_perfil(self, alias):
+        if alias not in biblioteca.PERFILES:
+            return
         self.cancelar_precarga()
         if self.dj:
             self.dj.reiniciar()
@@ -824,8 +829,6 @@ class Principal(W.QWidget):
         )
         self.usuario.setStyleSheet(f"QComboBox {{color:{color};border:1px solid {color}}}")
         with C.QSignalBlocker(self.usuario):
-            if self.usuario.findData(self.perfil) < 0:
-                self.usuario.addItem(nombre, self.perfil)
             self.usuario.setCurrentIndex(self.usuario.findData(self.perfil))
         self.recomendar()
         self.listar()
@@ -1041,6 +1044,8 @@ class Principal(W.QWidget):
 
     def aplicar(self, e, via):
         origen, t, v = e["origen"], e["tipo"], e["valor"]
+        if t == "RFID_PRESENTADO" and v not in biblioteca.PERFILES:
+            return
         orden = self.controlador.decidir(
             e, activo=self.audio.estado()[0], volumen=self.volumen.value(),
             pausar=self.auto.isChecked(), reanudar=self.reanudar.isChecked(),
