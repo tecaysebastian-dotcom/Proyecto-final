@@ -19,4 +19,4 @@ Los documentos recogen las 87 pruebas de la revisión inicial. La versión publi
 
 ## Demostración
 
-El enlace al video de la demostración física está pendiente de incorporación.
+[Ver la demostración de la interfaz de MotionDJ AI en YouTube (2 min 13 s)](https://youtu.be/bAgPjhUe1tc)
